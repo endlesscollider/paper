@@ -1,8 +1,9 @@
 ---
 title: 稀疏专家混合（MoE）：稀疏路由、共享/路由专家与无辅助损失负载均衡
 order: 33.07
+topicOrder: 13
 tags: [MoE, Mixture of Experts, 稀疏激活, 路由, 负载均衡, DeepSeek-V3]
-category: 前置知识
+category: 深度学习·Transformer与LLM
 ---
 
 # 前置知识：稀疏专家混合（Mixture-of-Experts, MoE）

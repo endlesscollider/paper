@@ -186,6 +186,41 @@ function scanArticleSidebar(dir: string, base: string): Record<string, SidebarGr
 }
 
 /**
+ * 前置知识目录的分组显示顺序 = 学习路径顺序。
+ * 十个方向（数学→深度学习→生成→强化学习→机器人→物理→视觉→平台→量化），
+ * 每个方向内部再按学习阶段细分；阶段内文章按 frontmatter 的 topicOrder 排教学顺序。
+ * 未列出的分组按字母序排在最后。
+ * 新增阶段分类时在这里补一行，并同步 前置知识/index.md 的 group-order。
+ */
+const PREREQ_GROUP_ORDER = [
+  '学习路线',
+  '数学基础·概率与统计',
+  '数学基础·线性代数与优化',
+  '深度学习·网络基础与损失',
+  '深度学习·优化器与初始化',
+  '深度学习·Transformer与LLM',
+  '深度学习·分布式与效率',
+  '深度学习·微调与持续学习',
+  '生成模型·扩散与Flow基础',
+  '强化学习·经典算法',
+  '强化学习·离线与策略提取',
+  '强化学习·生成策略微调',
+  '机器人学·运动学与动力学',
+  '机器人学·VLA与数据',
+  '物理仿真·刚体与动力学',
+  '物理仿真·碰撞与接触',
+  '物理仿真·数值求解',
+  '物理仿真·柔体与连续力学',
+  '物理仿真·控制与辨识',
+  '物理仿真·学习型仿真',
+  '视觉与3D·相机与几何',
+  '视觉与3D·重建与表征',
+  '视觉与3D·视觉基础模型',
+  '仿真平台与资产',
+  '量化金融',
+]
+
+/**
  * 旧的 scanSidebar 保留给前置知识等仍需要完整目录的页面
  */
 function scanSidebar(dir: string, base: string): SidebarGroup[] {
@@ -202,9 +237,12 @@ function scanSidebar(dir: string, base: string): SidebarGroup[] {
       title: data.title || slug.replace(/^\d+[a-z]?_/, '').replace(/_/g, ' '),
       link: `${base}/${slug}`,
       order: data.order ?? 999,
+      // topicOrder：同一分类内的教学顺序（学习阶段内先读什么后读什么）。
+      // 没有该字段的目录（论文综述等）退回 order（写作批次顺序）。
+      topicOrder: data.topicOrder ?? null,
       category: data.category ?? '未分类',
     }
-  }).sort((a, b) => a.order - b.order || a.link.localeCompare(b.link))
+  })
 
   // 按 category 分组
   const groups = new Map<string, typeof articles>()
@@ -214,11 +252,31 @@ function scanSidebar(dir: string, base: string): SidebarGroup[] {
     groups.get(cat)!.push(article)
   }
 
-  return Array.from(groups.entries()).map(([category, items]) => ({
+  // 组内排序：有 topicOrder（教学顺序）优先，否则退回 order（写作批次顺序）
+  for (const list of groups.values()) {
+    list.sort(
+      (a, b) =>
+        (a.topicOrder ?? a.order) - (b.topicOrder ?? b.order) ||
+        a.order - b.order ||
+        a.link.localeCompare(b.link)
+    )
+  }
+
+  // 分组排序：PREREQ_GROUP_ORDER 里显式列出的按列出顺序（学习路径顺序），未列出的按字母序排在后面
+  const catRank = (cat: string) => {
+    const i = PREREQ_GROUP_ORDER.indexOf(cat)
+    return i === -1 ? Number.MAX_SAFE_INTEGER : i
+  }
+  const sortedCats = [...groups.keys()].sort(
+    (a, b) => catRank(a) - catRank(b) || a.localeCompare(b)
+  )
+
+  return sortedCats.map(category => ({
     text: category,
-    // 超过 20 项的分组默认收起，避免 sidebar 过长显示不全
-    collapsed: items.length > 20 ? true : false,
-    items: items.map(a => ({ text: a.title, link: a.link }))
+    // 方向·阶段分组多达 25 个，默认全部收起，只展开「学习路线」导航入口，
+    // 读者点开自己方向的那一组，避免 sidebar 长到显示不全
+    collapsed: category !== '学习路线',
+    items: groups.get(category)!.map(a => ({ text: a.title, link: a.link }))
   }))
 }
 

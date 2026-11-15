@@ -1,8 +1,9 @@
 ---
 title: "拉格朗日神经网络（LNN）：让神经网络自动遵守物理守恒律"
 order: 147
+topicOrder: 1
 tags: [拉格朗日力学, 神经ODE, 物理先验, 守恒律, 能量守恒]
-category: 机器人基础
+category: 物理仿真·学习型仿真
 star: 4
 prerequisites:
   - 008c_前置知识_拉格朗日力学与欧拉拉格朗日方程

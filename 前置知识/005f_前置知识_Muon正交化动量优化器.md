@@ -1,8 +1,9 @@
 ---
 title: "Muon：正交化动量优化器"
 order: 96
+topicOrder: 3
 tags: [深度学习基础, 优化器, Muon, Newton-Schulz, 矩阵正交化, 前置知识]
-category: 前置知识
+category: 深度学习·优化器与初始化
 ---
 
 # 前置知识：Muon —— 基于矩阵正交化的动量优化器

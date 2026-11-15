@@ -186,5 +186,6 @@ SimFoundry 把 Real-to-Sim-to-Real 这条工作流推进到了一个新的自动
 - [RialTo：手机扫描建数字孪生](./114_RialTo_数字孪生RL策略学习) — 人工标注版的 Real-to-Sim-to-Real 前作
 - [DreamGen：视频世界模型生成机器人训练数据](./131_DreamGen_视频世界模型生成机器人训练数据) — 不依赖物理仿真的并行数据生成路线
 - [Sim-to-Real 迁移综述](/论文综述/S04_Sim_to_Real迁移综述) — Real2Sim2Real 在整个 sim-to-real 技术图景中的位置
+- [Kaedim 资产保真度对照实验](./188_Kaedim_资产重建保真度与Real2Sim评测差距) — 把 SimFoundry 一系"建一次报一次"的相关性研究推进成对照实验：同一工作站建两遍，测量资产质量本身对评测一致性的影响
 - Dai, Wong et al., *"Automated Creation of Digital Cousins for Robust Policy Learning (ACDC)"*, arXiv:2410.07408, 2024 — 数字表亲概念的原始出处
 - Ranawaka, Wong et al., *"SimFoundry: Modular and Automated Scene Generation for Policy Learning and Evaluation"*, arXiv:2606.28276, 2026

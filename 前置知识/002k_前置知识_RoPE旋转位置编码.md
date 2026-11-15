@@ -1,8 +1,9 @@
 ---
 title: "RoPE：旋转位置编码的完整机制"
 order: 33.1
+topicOrder: 5
 tags: [Transformer, Attention, 位置编码, RoPE, 大模型]
-category: 前置知识
+category: 深度学习·Transformer与LLM
 star: 4
 ---
 

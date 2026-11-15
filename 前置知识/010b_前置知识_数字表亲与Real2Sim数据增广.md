@@ -1,8 +1,9 @@
 ---
 title: "数字表亲与 Real2Sim 数据增广：为什么一个孪生不如一族表亲"
 order: 110.6
+topicOrder: 6
 tags: [Real2Sim, 数字表亲, 数据增广, 域随机化, Sim2Real, 泛化]
-category: 前置知识
+category: 仿真平台与资产
 star: 4
 ---
 

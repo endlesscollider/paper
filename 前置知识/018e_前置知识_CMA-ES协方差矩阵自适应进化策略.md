@@ -1,8 +1,9 @@
 ---
 title: "CMA-ES：让零阶优化器自己学会搜索方向"
 order: 143
+topicOrder: 5
 tags: [零阶优化, 进化策略, CMA-ES, 黑盒优化, 参数辨识, 不可微优化]
-category: 前置知识
+category: 物理仿真·控制与辨识
 star: 4
 ---
 

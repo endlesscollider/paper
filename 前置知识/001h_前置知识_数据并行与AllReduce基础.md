@@ -1,8 +1,9 @@
 ---
 title: "数据并行与 AllReduce 基础"
 order: 34
+topicOrder: 1
 tags: [分布式训练, 数据并行, AllReduce, DDP]
-category: 前置知识
+category: 深度学习·分布式与效率
 ---
 
 # 数据并行与 AllReduce 基础

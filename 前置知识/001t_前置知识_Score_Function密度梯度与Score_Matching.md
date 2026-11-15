@@ -1,8 +1,9 @@
 ---
 title: "Score Function（密度梯度）与 Score Matching"
 order: 46
+topicOrder: 5
 tags: [数学基础, 深度学习, 扩散模型, Score Matching, 生成模型]
-category: 前置知识
+category: 生成模型·扩散与Flow基础
 star: 4
 ---
 

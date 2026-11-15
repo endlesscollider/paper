@@ -29,7 +29,12 @@ const groups = computed(() => {
     map.get(cat).push(item)
   }
   for (const list of map.values()) {
-    list.sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || a.link.localeCompare(b.link))
+    // topicOrder：分类内教学顺序（如物理仿真各阶段），优先于 order（写作批次顺序）
+    list.sort(
+      (a, b) =>
+        (a.topicOrder ?? a.order ?? 999) - (b.topicOrder ?? b.order ?? 999) ||
+        a.link.localeCompare(b.link)
+    )
   }
   const known = props.groupOrder.filter(g => map.has(g))
   const rest = [...map.keys()].filter(g => !props.groupOrder.includes(g)).sort()

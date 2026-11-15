@@ -1,8 +1,9 @@
 ---
 title: "DINOv2：无需标签训练出来的空间敏感视觉特征提取器"
 order: 118
+topicOrder: 2
 tags: [DINOv2, ViT, 自监督学习, 视觉表示, patch token]
-category: 前置知识
+category: 视觉与3D·视觉基础模型
 ---
 
 # DINOv2：无需标签训练出来的空间敏感视觉特征提取器

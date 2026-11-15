@@ -1,8 +1,9 @@
 ---
 title: 图像质量指标：PSNR、SSIM、LPIPS 的原理与互补性
 order: 113
+topicOrder: 6
 tags: [渲染评估, 图像质量, PSNR, SSIM, LPIPS, 3DGS, Real2Sim]
-category: 前置知识
+category: 视觉与3D·视觉基础模型
 star: 4
 ---
 

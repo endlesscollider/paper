@@ -1,8 +1,9 @@
 ---
 title: "MQA：多查询注意力——把 KV Cache 砍到极限的注意力变体"
 order: 33.05
+topicOrder: 9
 tags: [Transformer, Attention, MQA, KV-Cache, 大模型, 推理优化]
-category: 前置知识
+category: 深度学习·Transformer与LLM
 ---
 
 # MQA：多查询注意力——把 KV Cache 砍到极限的注意力变体

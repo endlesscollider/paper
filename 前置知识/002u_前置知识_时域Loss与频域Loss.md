@@ -1,8 +1,9 @@
 ---
 title: 时域 Loss 与频域 Loss（动作序列的双重监督）
 order: 73
+topicOrder: 8
 tags: [损失函数, 频域分析, FFT, Flow Matching, 动作平滑, 信号处理]
-category: 前置知识
+category: 数学基础·线性代数与优化
 ---
 
 # 前置知识：时域 Loss 与频域 Loss——动作序列的双重监督

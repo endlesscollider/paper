@@ -1,8 +1,9 @@
 ---
 title: "Focal Loss：用调制因子解决极端类别不平衡"
 order: 100
+topicOrder: 4
 tags: [深度学习基础, 损失函数, Focal Loss, 类别不平衡, 目标检测, 前置知识]
-category: 前置知识
+category: 深度学习·优化器与初始化
 star: 5
 ---
 

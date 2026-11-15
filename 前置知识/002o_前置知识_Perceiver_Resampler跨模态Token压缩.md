@@ -1,8 +1,9 @@
 ---
 title: "Perceiver Resampler：用固定数量的可学习 Query 压缩任意长度的特征序列"
 order: 215
+topicOrder: 15
 tags: [深度学习基础, 注意力机制, 多模态, 前置知识]
-category: 前置知识
+category: 深度学习·Transformer与LLM
 star: 4
 ---
 

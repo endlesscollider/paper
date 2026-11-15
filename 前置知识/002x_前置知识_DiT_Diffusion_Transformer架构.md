@@ -1,8 +1,9 @@
 ---
 title: "DiT：Diffusion Transformer——用 Transformer 替代 U-Net 做扩散模型骨干"
 order: 50
+topicOrder: 10
 tags: [Transformer, DiT, 扩散模型, 生成模型, 条件生成]
-category: 前置知识
+category: 生成模型·扩散与Flow基础
 ---
 
 # DiT：Diffusion Transformer 架构

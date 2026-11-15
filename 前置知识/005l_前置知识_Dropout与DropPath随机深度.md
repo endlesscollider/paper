@@ -1,8 +1,9 @@
 ---
 title: "Dropout 与 DropPath：神经元级和层级的随机丢弃正则化"
 order: 99
+topicOrder: 5
 tags: [深度学习基础, 正则化, Dropout, DropPath, Stochastic Depth, 过拟合, 前置知识]
-category: 前置知识
+category: 深度学习·网络基础与损失
 star: 5
 ---
 

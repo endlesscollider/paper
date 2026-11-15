@@ -1,8 +1,9 @@
 ---
 title: "螺旋理论、Twist 与 SE(3) 指数映射"
 order: 82.1
+topicOrder: 3
 tags: [机器人学, 运动学, 螺旋理论, Twist, SE3, 指数映射]
-category: 机器人基础
+category: 机器人学·运动学与动力学
 star: 5
 ---
 

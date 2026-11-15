@@ -1,8 +1,9 @@
 ---
 title: "Adam 与 AdamW：自适应学习率优化器"
 order: 95
+topicOrder: 2
 tags: [深度学习基础, 优化器, Adam, AdamW, Momentum, 前置知识]
-category: 前置知识
+category: 深度学习·优化器与初始化
 ---
 
 # 前置知识：Adam 与 AdamW —— 自适应学习率优化器

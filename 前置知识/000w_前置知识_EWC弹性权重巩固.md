@@ -1,8 +1,9 @@
 ---
 title: EWC：弹性权重巩固（Elastic Weight Consolidation）
 order: 23
+topicOrder: 6
 tags: [持续学习, EWC, Fisher信息矩阵, 正则化, 灾难性遗忘]
-category: 前置知识
+category: 深度学习·微调与持续学习
 ---
 
 # 前置知识：EWC（Elastic Weight Consolidation）

@@ -1,8 +1,9 @@
 ---
 title: 扩散模型 DDPM
 order: 2
+topicOrder: 3
 tags: [扩散模型, 深度学习]
-category: 前置知识
+category: 生成模型·扩散与Flow基础
 ---
 
 # 前置知识：扩散模型（DDPM）从零到完全理解

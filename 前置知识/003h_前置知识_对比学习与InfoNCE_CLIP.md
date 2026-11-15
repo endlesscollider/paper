@@ -1,8 +1,9 @@
 ---
 title: "对比学习与 InfoNCE：CLIP 如何用图文对齐学会理解世界"
 order: 93
+topicOrder: 1
 tags: [对比学习, InfoNCE, CLIP, 图文对齐, 前置知识]
-category: 前置知识
+category: 视觉与3D·视觉基础模型
 star: 4
 ---
 

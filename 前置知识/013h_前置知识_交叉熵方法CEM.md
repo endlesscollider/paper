@@ -1,8 +1,9 @@
 ---
 title: '交叉熵方法（CEM）'
 order: 124
+topicOrder: 12
 tags: [优化算法, 无梯度优化, 采样优化, 规划, 模型预测控制]
-category: 前置知识
+category: 强化学习·经典算法
 ---
 
 # 交叉熵方法（Cross-Entropy Method, CEM）

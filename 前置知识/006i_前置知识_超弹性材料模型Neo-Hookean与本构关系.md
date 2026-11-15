@@ -1,8 +1,9 @@
 ---
 title: "超弹性材料模型：Neo-Hookean 与本构关系"
 order: 228
+topicOrder: 6
 tags: [物理仿真, 连续介质力学, Neo-Hookean, 超弹性材料, 本构关系, 软体仿真]
-category: 物理仿真
+category: 物理仿真·柔体与连续力学
 star: 4
 ---
 

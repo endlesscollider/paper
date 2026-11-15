@@ -1,8 +1,9 @@
 ---
 title: Flow Matching 与连续归一化流
 order: 7
+topicOrder: 6
 tags: [扩散模型, 深度学习]
-category: 前置知识
+category: 生成模型·扩散与Flow基础
 ---
 
 # 前置知识：Flow Matching 与连续归一化流

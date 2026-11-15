@@ -1,8 +1,9 @@
 ---
 title: GRPO：Group Relative Policy Optimization
 order: 13
+topicOrder: 9
 tags: [强化学习, GRPO, 策略优化, VLA]
-category: 前置知识
+category: 强化学习·经典算法
 ---
 
 # GRPO：Group Relative Policy Optimization（组内相对策略优化）

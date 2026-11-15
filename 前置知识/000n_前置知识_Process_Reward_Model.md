@@ -1,8 +1,9 @@
 ---
 title: Process Reward Model（过程奖励模型）
 order: 14
+topicOrder: 10
 tags: [强化学习, 奖励模型, PRM, VLA]
-category: 前置知识
+category: 强化学习·经典算法
 ---
 
 # Process Reward Model（过程奖励模型）

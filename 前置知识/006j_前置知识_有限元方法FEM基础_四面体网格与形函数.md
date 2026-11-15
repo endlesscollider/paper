@@ -1,8 +1,9 @@
 ---
 title: "有限元方法 FEM 基础：四面体网格与形函数"
 order: 229
+topicOrder: 8
 tags: [物理仿真, 有限元方法, FEM, 形函数, 四面体网格, 软体仿真]
-category: 物理仿真
+category: 物理仿真·柔体与连续力学
 star: 4
 ---
 

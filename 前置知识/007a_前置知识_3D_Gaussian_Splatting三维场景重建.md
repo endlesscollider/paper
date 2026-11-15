@@ -1,8 +1,9 @@
 ---
 title: "3D Gaussian Splatting：用一堆椭球把真实场景搬进电脑"
 order: 103
+topicOrder: 2
 tags: [3D重建, 计算机视觉, 可微渲染, Real2Sim, NeRF]
-category: 前置知识
+category: 视觉与3D·重建与表征
 star: 4
 ---
 

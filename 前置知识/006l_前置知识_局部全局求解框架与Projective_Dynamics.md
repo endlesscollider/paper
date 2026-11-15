@@ -1,8 +1,9 @@
 ---
 title: "局部-全局求解框架与 Projective Dynamics"
 order: 231
+topicOrder: 9
 tags: [物理仿真, Projective Dynamics, 局部全局求解, 软体仿真, 布料仿真]
-category: 物理仿真
+category: 物理仿真·柔体与连续力学
 star: 4
 ---
 

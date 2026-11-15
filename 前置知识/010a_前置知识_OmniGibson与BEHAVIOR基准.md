@@ -1,8 +1,9 @@
 ---
 title: "OmniGibson 与 BEHAVIOR 基准：一个物体都有物理属性的仿真世界"
 order: 110.5
+topicOrder: 2
 tags: [物理仿真, OmniGibson, BEHAVIOR, Isaac Sim, 场景格式, Real2Sim]
-category: 前置知识
+category: 仿真平台与资产
 star: 4
 ---
 

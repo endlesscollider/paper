@@ -1,8 +1,9 @@
 ---
 title: RoboTwin：双臂机器人操作的数字孪生仿真平台
 order: 125
+topicOrder: 3
 tags: [RoboTwin, 仿真平台, 双臂机器人, Real2Sim, SAPIEN, 机器人基准]
-category: 前置知识
+category: 仿真平台与资产
 star: 3
 ---
 

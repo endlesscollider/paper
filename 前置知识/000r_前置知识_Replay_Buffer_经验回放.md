@@ -1,8 +1,9 @@
 ---
 title: Replay Buffer（经验回放）
 order: 18
+topicOrder: 3
 tags: [强化学习]
-category: 前置知识
+category: 强化学习·经典算法
 ---
 
 # 前置知识：Replay Buffer（经验回放）

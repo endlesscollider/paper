@@ -1,8 +1,9 @@
 ---
 title: "Causal Attention：因果注意力掩码"
 order: 33
+topicOrder: 1
 tags: [Transformer, Attention, 自回归, 掩码]
-category: 前置知识
+category: 深度学习·Transformer与LLM
 ---
 
 # Causal Attention：因果注意力掩码

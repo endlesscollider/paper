@@ -1,8 +1,9 @@
 ---
 title: Chamfer 距离：衡量两个点云的形状有多接近
 order: 112
+topicOrder: 5
 tags: [3D重建, 点云, 几何度量, Real2Sim, 评估指标]
-category: 前置知识
+category: 视觉与3D·重建与表征
 star: 4
 ---
 

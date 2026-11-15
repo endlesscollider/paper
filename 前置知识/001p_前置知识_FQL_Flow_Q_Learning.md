@@ -1,8 +1,9 @@
 ---
 title: "FQL：Flow Q-Learning——用蒸馏训练单步策略的离线 RL 方法"
 order: 42
+topicOrder: 6
 tags: [强化学习, 离线RL, Flow Matching, 知识蒸馏, 策略优化]
-category: 前置知识
+category: 强化学习·生成策略微调
 ---
 
 # 前置知识：FQL（Flow Q-Learning）——如何用表达力强的策略做 RL，却不用付出"多步生成"的代价

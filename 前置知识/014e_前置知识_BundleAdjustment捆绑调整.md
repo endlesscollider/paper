@@ -1,8 +1,9 @@
 ---
 title: "Bundle Adjustment：同时优化所有相机位姿和三维点"
 order: 123
+topicOrder: 6
 tags: [Bundle Adjustment, 重投影误差, 稀疏优化, Ceres, Schur消元, 三维重建, 前置知识]
-category: 前置知识
+category: 视觉与3D·相机与几何
 ---
 
 # Bundle Adjustment：同时优化所有相机位姿和三维点

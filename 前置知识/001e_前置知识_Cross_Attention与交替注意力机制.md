@@ -1,8 +1,9 @@
 ---
 title: "Cross-Attention 与交替注意力机制"
 order: 31
+topicOrder: 2
 tags: [Transformer, Attention, Cross-Attention, 多模态, DiT]
-category: 前置知识
+category: 深度学习·Transformer与LLM
 ---
 
 # Cross-Attention 与交替注意力机制

@@ -1,8 +1,9 @@
 ---
 title: "AdaLayerNorm：条件化归一化——让网络行为随条件动态调整"
 order: 32
+topicOrder: 3
 tags: [Transformer, DiT, 归一化, 条件生成, 扩散模型]
-category: 前置知识
+category: 深度学习·Transformer与LLM
 ---
 
 # AdaLayerNorm：条件化归一化

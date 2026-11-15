@@ -1,8 +1,9 @@
 ---
 title: "混合精度训练：AMP 与 Loss Scaling"
 order: 91
+topicOrder: 5
 tags: [训练基础设施, 混合精度, AMP, Loss Scaling, GradScaler]
-category: 前置知识
+category: 深度学习·分布式与效率
 ---
 
 # 混合精度训练：AMP 与 Loss Scaling

@@ -1,8 +1,9 @@
 ---
 title: "3D 卷积与 Causal 卷积：视频模型的基础算子"
 order: 280
+topicOrder: 6
 tags: [卷积, 3D卷积, Causal卷积, 视频生成, VAE]
-category: 深度学习基础
+category: 深度学习·网络基础与损失
 ---
 
 # 3D 卷积与 Causal 卷积：视频模型的基础算子

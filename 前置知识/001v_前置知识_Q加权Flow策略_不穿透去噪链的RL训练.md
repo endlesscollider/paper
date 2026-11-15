@@ -1,8 +1,9 @@
 ---
 title: "Q-Weighted Flow Policy：不穿透去噪链的 Flow 策略 RL 训练"
 order: 48
+topicOrder: 8
 tags: [强化学习, Flow Matching, SAC, Q-Weighting, 离线RL, 在线RL, 操作任务]
-category: 前置知识
+category: 强化学习·生成策略微调
 star: 4
 ---
 

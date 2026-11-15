@@ -25,3 +25,7 @@ scripts/_tmp_*.json
 
 # Claude Code 本地配置
 .claude/
+
+# 构建临时产物
+.vitepress/.temp/
+__pycache__/

@@ -515,6 +515,7 @@ class CategorySpecificLinear(nn.Module):
 | RDT-1B | 2024 | 无（从头训） | DDPM DiT | 1B | 7-32 | ✅ 16 | ✅ | ✅ |
 | CogACT | 2024 | CogVLM | 潜空间自回归+Decoder | ~7B | 7 | ✅ | ❌ | ✅ |
 | InternVLA | 2024 | InternVL | Flow/扩散 | 2-26B | 7-16 | ✅ | ❌ | ✅ |
+| [InternVLA-A1.5](/论文综述/186_InternVLA_A15_统一理解潜在前瞻与动作的VLA) | 2026 | Qwen-3.5 2B | MoT 双流：FAST 离散 + Flow 连续 + 冻结视频前瞻 | ~2.5B | 7-32 | ✅ 50 | ✅ | ✅ |
 | XR-1 | 2025 | Qwen2-VL 7B | Flow | ~7B+ | 7-32 | ✅ 50 | ✅ | ❌ |
 | OpenVLA-OFT | 2024 | Prismatic 7B | MLP回归（连续单步） | 7B | 7 | ❌ | ❌ | ✅ |
 

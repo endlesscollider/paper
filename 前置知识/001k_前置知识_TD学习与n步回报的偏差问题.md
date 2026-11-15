@@ -1,8 +1,9 @@
 ---
 title: "TD 学习与 n 步回报的偏差问题"
 order: 37
+topicOrder: 2
 tags: [强化学习, TD学习, n步回报, off-policy, 偏差方差权衡]
-category: 前置知识
+category: 强化学习·经典算法
 ---
 
 # 前置知识：TD 学习与 n 步回报的偏差问题

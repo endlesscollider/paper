@@ -1,8 +1,9 @@
 ---
 title: "Cal-QL 校准保守 Q 学习：让离线预训练的 Q 值能顺利接上在线微调"
 order: 61
+topicOrder: 3
 tags: [强化学习, 离线到在线RL, CQL, Cal-QL, 蒙特卡洛回报, Q学习]
-category: 前置知识
+category: 强化学习·离线与策略提取
 star: 5
 ---
 

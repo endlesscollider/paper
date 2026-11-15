@@ -1,8 +1,9 @@
 ---
 title: "基于位置的动力学 PBD（Position Based Dynamics）"
 order: 225
+topicOrder: 2
 tags: [物理仿真, PBD, 位置约束, 绳索仿真, 布料仿真, 柔性体, XPBD]
-category: 物理仿真
+category: 物理仿真·柔体与连续力学
 star: 4
 ---
 

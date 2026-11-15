@@ -1,8 +1,9 @@
 ---
 title: AWAC：优势加权 Actor-Critic（离线到在线 RL 桥接）
 order: 42
+topicOrder: 5
 tags: [强化学习, AWAC, 离线RL, 在线RL, AWR, offline-to-online, 策略优化]
-category: 强化学习
+category: 强化学习·离线与策略提取
 ---
 
 # 前置知识：AWAC（Advantage Weighted Actor-Critic）

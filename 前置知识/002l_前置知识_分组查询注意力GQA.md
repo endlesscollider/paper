@@ -1,8 +1,9 @@
 ---
 title: "分组查询注意力 GQA：用更少的 Key/Value 换更快的推理"
 order: 33.2
+topicOrder: 10
 tags: [Transformer, Attention, GQA, KV-Cache, 大模型, 推理优化]
-category: 前置知识
+category: 深度学习·Transformer与LLM
 star: 4
 ---
 

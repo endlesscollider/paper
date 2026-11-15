@@ -1,8 +1,9 @@
 ---
 title: 'JEPA：联合嵌入预测架构'
 order: 123
+topicOrder: 3
 tags: [自监督学习, JEPA, 表征学习, 世界模型, 表示坍塌]
-category: 前置知识
+category: 视觉与3D·视觉基础模型
 ---
 
 # JEPA：联合嵌入预测架构

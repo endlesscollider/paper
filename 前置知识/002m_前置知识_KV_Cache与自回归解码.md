@@ -1,8 +1,9 @@
 ---
 title: "KV-Cache 与自回归解码：为什么生成第 N 个 token 不用重算前 N-1 个"
 order: 33.3
+topicOrder: 8
 tags: [Transformer, Attention, KV-Cache, 自回归, 推理优化, VLA]
-category: 前置知识
+category: 深度学习·Transformer与LLM
 star: 4
 ---
 

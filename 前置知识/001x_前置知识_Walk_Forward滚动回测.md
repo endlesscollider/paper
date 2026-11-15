@@ -1,8 +1,9 @@
 ---
 title: Walk-Forward 滚动回测
 order: 24
+topicOrder: 3
 tags: [量化交易, 回测方法]
-category: 前置知识
+category: 量化金融
 ---
 
 # 前置知识：Walk-Forward 滚动回测

@@ -1,8 +1,9 @@
 ---
 title: "DPO：直接偏好优化——不训练奖励模型,直接从偏好对学策略"
 order: 63
+topicOrder: 7
 tags: [强化学习, DPO, 偏好优化, RLHF, 离线RL, Bradley-Terry]
-category: 前置知识
+category: 深度学习·微调与持续学习
 ---
 
 # 前置知识：DPO（Direct Preference Optimization）

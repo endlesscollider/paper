@@ -1,8 +1,9 @@
 ---
 title: "混元 3D：从 ShapeVAE 到 Omni，原生三维生成的统一范式"
 order: 131
+topicOrder: 8
 tags: [Hunyuan3D, 混元, 三维生成, VecSet, ShapeVAE, DiT, Flow Matching, 可控生成, 腾讯]
-category: 前置知识
+category: 视觉与3D·重建与表征
 ---
 
 # 混元 3D：从 ShapeVAE 到 Omni，原生三维生成的统一范式

@@ -1,8 +1,9 @@
 ---
 title: "随机插值与 Flow-SDE：给确定性 ODE 注入可算密度的噪声"
 order: 62
+topicOrder: 7
 tags: [Flow Matching, 随机微分方程, 概率论, 生成模型, 强化学习]
-category: 前置知识
+category: 生成模型·扩散与Flow基础
 star: 4
 ---
 

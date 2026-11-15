@@ -1,8 +1,9 @@
 ---
 title: 策略梯度与 PPO
 order: 1
+topicOrder: 8
 tags: [强化学习]
-category: 前置知识
+category: 强化学习·经典算法
 ---
 
 # 前置知识：策略梯度与 PPO（从"想要什么"到完整算法，把每个字母拆透）
