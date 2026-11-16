@@ -16,7 +16,12 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # 自建 runner：全站构建实测峰值内存约 21.6GB（2026-11 实测），
+    # GitHub 免费 runner 只有 7GB 内存必然 OOM（2026-10 起连续 8 次失败），
+    # 因此改用仓库 owner 注册的 self-hosted runner（93GB 内存的工作站）。
+    # 注册入口：仓库 Settings → Actions → Runners → New self-hosted runner，
+    # 标签必须是 self-hosted,linux。若 runner 不在线，此 job 会排队等待。
+    runs-on: [self-hosted, linux]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,29 +29,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - run: npm ci
-      - name: Add swap
-        # runner 只有约 7GB 内存，主渲染堆上限设为 8192MB，
-        # 超出物理内存的部分由 swap 兜底，避免被 OOM-Kill。
-        # 不同 runner 镜像的 fallocate 支持不一样，逐级回退到 dd。
-        continue-on-error: true
-        run: |
-          set -x
-          sudo swapoff -a || true
-          sudo rm -f /swapfile
-          sudo fallocate -l 8G /swapfile \
-            || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192 status=none
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
-          free -h
-      - uses: actions/cache@v4
-        with:
-          path: .vitepress/cache
-          key: vitepress-${{ hashFiles('**/*.md', '.vitepress/config.mts', 'package-lock.json') }}
-          restore-keys: vitepress-
+      # 主渲染堆上限 24576MB：本地实测 8192MB 会 OOM（峰值 RSS 21.6GB），
+      # 24576MB 稳定通过（约 10 分钟）。分节索引独立进程仍用 package.json
+      # 里自带的 8192MB 上限。
       - run: npm run docs:build
+        env:
+          NODE_OPTIONS: --max-old-space-size=24576
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .vitepress/dist
