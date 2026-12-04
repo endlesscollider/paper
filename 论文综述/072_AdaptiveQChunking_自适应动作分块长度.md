@@ -397,10 +397,10 @@ $$
 
 这是本文除了 OGBench/Robomimic 之外最有意思的实验——验证 AQC 能不能直接**接到一个现成的、原生输出动作 chunk 的大模型**上,而不需要改动模型本身。
 
-**设置**：以 GR00T N1.6 作为基座 VLA,它本身就是自回归地生成 16 步动作 chunk（详见 [动作 Token 化与自回归策略](/前置知识/000l_前置知识_动作Token化与自回归策略) 中"Action Chunk"的通用机制)。论文的流程分两阶段:
+**设置**：以 GR00T N1.6 作为基座 VLA。论文的写法是"以自回归方式一次生成 16 步动作块"——这里要按 GR00T 的实际实现理解：它的动作头是 Flow Matching（一次去噪出整段动作），而 16 步是这套 RoboCasa-GR1 实验里 `gr1` 具身配置给的动作长度（N1.6 预训练 checkpoint 的 `action_horizon` 默认是 50，动作长度按具身配置变）。详见 [动作 Token 化与自回归策略](/前置知识/000l_前置知识_动作Token化与自回归策略) 中"Action Chunk"的通用机制。论文的流程分两阶段:
 
 1. **阶段一(Actor 微调)**：在 24 个任务的专家数据上先做一次 SFT,得到多任务行为策略;用它收集 300 条 rollout,再和专家数据混合做一次 filtered BC,得到最终 actor
-2. **阶段二(Critic 训练)**：**冻结整个 VLA backbone**,只在其之上加装 AQC 的 Critic head(设 $h=16$ 匹配 GR00T 原生 chunk 长度,候选集 $\mathcal{K}=\{1,4,8,16\}$),用离线 RL 训练这些 Critic head
+2. **阶段二(Critic 训练)**：**冻结整个 VLA backbone**,只在其之上加装 AQC 的 Critic head(设 $h=16$ 匹配这套 GR1 配置的动作块长度,候选集 $\mathcal{K}=\{1,4,8,16\}$),用离线 RL 训练这些 Critic head
 
 推理时用 best-of-$N$($N=10$):actor 采样 10 个候选,AQC 的 Critic 按第五节的准则打分选出最优的 $(k^*,a^*)$。
 

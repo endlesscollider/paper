@@ -157,9 +157,9 @@ RL-Co 在四个真机桌面任务、两种 VLA 架构（自回归的 OpenVLA、F
 |------|-----------|----------------|---------|
 | **Simple Recipe**（2503.24361） | 仿真当静态示范，SFT co-training | 确立"哪怕 sim/real 差异很大，混着训也有用"这个基本盘 | 仿真数据平均提升真机表现 **+38%** |
 | **Planar Pushing 实证**（2503.22634） | 同上，但做透机理 | 回答"仿真数据加多少才够"——性能随仿真数据增长到一个 **plateau（平台）**，之后加仿真数据没用，只有加真机数据才能抬高天花板 | 真机数据稀缺时增益最大 |
-| **Generalizable Domain Adaptation**（2509.18631） | SFT co-training + 学域不变特征 | 显式对齐 sim/real 特征空间，减小视觉 gap | 真机成功率 **+30%**，能泛化到只在仿真见过的场景 |
+| **Generalizable Domain Adaptation**（2509.18631） | SFT co-training + 学域不变特征 | 显式对齐 sim/real 特征空间，减小视觉 gap（详见[精读](/论文综述/209_OTSim2Real_用最优传输对齐仿真与真机的混训)） | 真机成功率 **+30%**，能泛化到只在仿真见过的场景 |
 | **RL-Co**（2602.12628） | 仿真做**在线 RL** + 真机 SFT 正则 | 把仿真从"静态示范"升级为"闭环交互"，突破模仿学习上限 | 真机 +24%（OpenVLA）/ +20%（π0.5），数据效率 10× |
-| **Mechanistic Analysis**（2604.13645） | 机理分析，不提新方法 | 解释 co-training 为什么有效、什么时候失效 | 为整条路线提供理论理解 |
+| [**Mechanistic Analysis**](/论文综述/207_CoTrainingMechanism_混训有效的机理_对齐与可区分)（2604.13645） | 机理分析，不提新方法 | 解释 co-training 为什么有效、什么时候失效 | 为整条路线提供理论理解 |
 
 读这张表的正确姿势：Simple Recipe 立了基本盘（混着训有用），Planar Pushing 量化了边界（仿真数据有 plateau），Domain Adaptation 在特征层缩小 gap，RL-Co 换掉了"静态"这个最大短板，Mechanistic Analysis 回头解释原理。它们不是并列的五个方法，而是同一个问题被逐步啃透的过程。
 

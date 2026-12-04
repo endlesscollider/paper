@@ -8,6 +8,8 @@ order: 3
 
 # 第三章：Qwen3-VL 骨干 —— 视觉编码、MRoPE 与 KV-Cache 生成
 
+> **一句话**：这一章深入 XR0 复用的 Qwen3-VL-4B 骨干，看一张图怎么从像素切成 patch、怎么编码空间位置、怎么和文字指令拼成一条序列进 36 层 Decoder，最后产出供 DiT 查询的 36 组 KV-Cache。重点讲清 MRoPE 怎么用一个三元组位置区分文本和图像 token，以及 Deepstack 为什么要把浅层视觉特征也送进语言模型。
+
 > 本章目标：理解图像怎么被切成 patch、怎么编码空间位置、怎么和文本 token 一起进入 Decoder，并最终产出供 DiT 复用的 KV-Cache。
 
 **前情提要**：第 2 章给出了整体数据流，本章深入 VLM 骨干网络（Qwen3-VL-4B-Instruct）内部，看第一阶段"图像+指令 → KV-Cache"具体是怎么算出来的。
@@ -40,6 +42,21 @@ class Qwen3VLVisionPatchEmbed(nn.Module):
 这里用的是 3D 卷积(而不是更常见的 2D 卷积),是因为 Qwen3-VL 的视觉编码器设计上同时兼容图像和视频输入——图像可以看成时间维度长度为 1 的特殊视频。`temporal_patch_size` 控制时间维度上每个 patch 覆盖多少帧,`patch_size` 控制空间维度上每个 patch 覆盖多大的像素方块(通常是 14×14 或 16×16)。
 
 对于 XR0 的场景(每帧任务只用当前时刻的单帧图像),时间维度上退化为长度 1,本质上和标准的 ViT patch embedding 是一样的效果:一张图像被切成 $H/p \times W/p$ 个 patch($p$ 是 patch 边长),每个 patch 变成一个 `embed_dim` 维的向量。
+
+从像素到最终喂进语言模型的图像 token，中间经过 patch 化、位置编码、Deepstack 提取、Patch Merger 降采样几道工序，token 数量是逐级变化的：
+
+```mermaid
+flowchart LR
+    IMG["图像 H×W×3"] --> PE["Patch Embed<br/>3D 卷积 (t,p,p)"]
+    PE --> GRID["patch 网格 H/p × W/p<br/>= 1024 个 patch"]
+    GRID --> POS["加绝对位置嵌入<br/>fast_pos_embed_interpolate 插值"]
+    POS --> BLK["ViT blocks<br/>每层 2D RoPE"]
+    BLK --> DS["Deepstack<br/>中间层各抽一份特征<br/>→ 注入 Decoder 前几层"]
+    BLK --> MERGE["Patch Merger<br/>2×2 合并 + 两层 MLP"]
+    MERGE --> TOK["图像 token<br/>1024 / 4 = 256 个<br/>进语言模型"]
+```
+
+> **看图**：主干是下面那条 `Patch Embed → ViT → Patch Merger → 图像 token`，数量从 1024 个 patch 降到 256 个 token（2×2 合并，4 倍减少）。上面分出一支 Deepstack，把 ViT 中间层的特征也取出来旁路送进语言模型——这是为了不让浅层的边缘、纹理细节在深层被抽象掉。
 
 ### 1.2 位置编码:两套并行的机制
 
@@ -180,6 +197,23 @@ past_key_values = list(vlm_outputs.past_key_values)
 | 3 张多视角图像 | Patch Embed → Deepstack ViT → Patch Merger | 图像 token 序列(每张图像对应若干个 token) |
 | 文本指令 | Tokenizer | 文本 token 序列 |
 | 拼接后的多模态序列 | 36 层 Decoder(GQA Self-Attn + MRoPE + SwiGLU),`use_cache=True` | 每层的 `(key, value)`,共 36 组 |
+
+三种 token 在 MRoPE 里的位置编号规则不同，这是"图像 token 展开后还能保留二维空间结构"的关键：
+
+```mermaid
+flowchart LR
+    subgraph TXT["文本 token（退化为 1D RoPE）"]
+        T["第 i 个文字<br/>(t=i, h=i, w=i)"]
+    end
+    subgraph IMG["图像 token（真正用满 3 维）"]
+        I["第 k 张图第 (r,c) 个 patch<br/>(t=k, h=r, w=c)"]
+    end
+    T --> MROPE["apply_interleaved_mrope<br/>mrope_section=[24,20,20]<br/>三段频率分别取 t/h/w"]
+    I --> MROPE
+    MROPE --> SCORE["Attention 分数天然反映<br/>patch 空间邻近 / 图文相对位置"]
+```
+
+> **看图**：文本 token 的三维位置值相等，MRoPE 自动退化成一维 RoPE，和纯文本行为一致；图像 token 的 `(t,h,w)` 分别记"第几张图、第几行、第几列"。`mrope_section=[24,20,20]` 把频率组切成三段交错分配——同一个 token 的旋转角度同时编码了帧、行、列三种信息，所以 Attention 能直接看出"这两个 patch 在图像里挨得近不近"。
 
 这份 36 组 KV-Cache 就是第 2 章数据流图里标注的"过河船票"——它是 VLM 阶段唯一传递给 DiT 阶段的信息通道。
 

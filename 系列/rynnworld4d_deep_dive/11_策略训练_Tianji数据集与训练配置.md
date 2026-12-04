@@ -8,6 +8,8 @@ order: 11
 
 # 策略训练：Tianji 数据集与训练配置
 
+> **一句话**：这一章补上第 8-10 章前向传播缺的另一半——输入从哪来、怎么组 batch、训练循环怎么驱动模型调参。讲 Tianji 双臂机器人录像怎么用滑动窗口切成上千个训练样本、为什么按 episode 而非按帧切分 train/val、动作为什么 per-dim 归一化而 state 不用，以及 Hydra 配置和 train.py 主循环怎么把这些拼起来。
+
 > **前情提要**：第 8-10 章讲完了 `VPP_Policy` 的整套架构——冻结的三分支 Wan2.2 backbone 怎么被 Early-Exit Hook 截出中间层特征，`Video_Former`（Perceiver Resampler 3D）怎么把这些特征压缩成 224 个 token，Flow Matching 策略头的 Encoder-Decoder 怎么把这些 token 加上 proprio、goal 条件，最终用 4 步 Euler 积分吐出一段双臂+双灵巧手动作。这一整条链路描述的都是**前向传播**——给定一批输入，模型怎么算出动作。本章要补的是这条链路缺的另一半：**这批输入从哪来、怎么被组织成一个 batch、训练循环怎么驱动这个模型把参数调整到能输出合理动作**。具体来说：Tianji 双臂机器人的原始数据长什么样，`TianjiVideoDataset` 怎么把一条几十秒的录像切成成千上万个训练样本，动作为什么要归一化而 state 不用，以及 Hydra 配置系统和 `train.py` 主循环怎么把这些部件拼起来跑起来。
 
 **相关阅读**：第 7 章 [数据管线：从原始视频到 RGB/Depth/Flow 三路 Latent](./07_数据管线_从原始视频到RGBDepthFlow三路Latent)（世界模型侧的数据预处理，深度视频路径规则与本章一脉相承）、第 8-10 章（策略模型架构，本章的数据最终喂给这套模型）
@@ -166,6 +168,23 @@ val_samples = [(ep_idx, start) for ep_idx, start in full_dataset.sample_index if
 ## 5. `__getitem__`：一个训练样本具体读什么
 
 有了 `sample_index` 里的 `(ep_idx, start_frame)`，`__getitem__` 要做的事情是把这个索引对翻译成模型真正吃的张量。整个过程分四块：当前帧图像、起始帧深度、当前 proprio、未来动作序列。
+
+一个索引对 `(ep_idx, start_frame)` 被翻译成一整套模型输入，四块数据的来源和对齐关系如下：
+
+```mermaid
+flowchart TB
+    IDX["sample_index 里的<br/>(ep_idx, start_frame)"] --> EP["episodes[ep_idx]<br/>头部 mp4 / parquet / depth_path"]
+    EP --> IMG["当前帧图像<br/>obs_seq_len 帧窗口<br/>→ rgb_static (obs_seq_len,3,H,W)"]
+    EP --> DEP["起始帧深度<br/>只读 start_frame 一帧<br/>→ depth_static (1,3,H,W)"]
+    EP --> PROP["observation.state[start]<br/>→ state (54,)<br/>原样不归一化"]
+    EP --> ACT["actions[start : start+action_seq_len]<br/>→ (10,54)，做 per-dim 归一化"]
+    IMG --> OUT["打包字典<br/>rgb_obs / state / actions / idx<br/>(depth_static 可选)"]
+    DEP --> OUT
+    PROP --> OUT
+    ACT --> OUT
+```
+
+> **看图**：四条支路都从同一个 episode 出发，但取帧的范围不同——图像是往前数 `obs_seq_len` 帧的窗口，深度只取起始帧这一帧作锚点，proprio 取起始帧当前值，动作取起始帧往后 `action_seq_len` 帧。深度之所以只取一帧，是因为世界模型只把真实深度填在 latent 第 0 帧当几何锚点（5.2 节）。
 
 ### 5.1 读 obs_seq_len 帧图像
 
@@ -404,7 +423,21 @@ def collate_tianji(batch):
 | `model.proprio_dim` | 54 | 对应第 5.3 节 `state` 的维度 |
 | `model.action_dim` | 54 | 对应第 6 节归一化的动作维度数 |
 
-`datamodule/tianji.yaml` 这份子配置里，几乎每个字段都是 `${xxx}` 这种插值语法引用主配置里的同名变量（比如 `action_seq_len: ${act_seq_len}`）——这样顶层配置只需要改一处 `act_seq_len`，数据模块和模型两边用到这个数值的地方会自动同步，不会出现某个地方改了、另一个地方忘了改导致的不一致。
+`datamodule/tianji.yaml` 这份子配置里，几乎每个字段都是 `${xxx}` 这种插值语法引用主配置里的同名变量（比如 `action_seq_len 继承顶层值`）——这样顶层配置只需要改一处 `act_seq_len`，数据模块和模型两边用到这个数值的地方会自动同步，不会出现某个地方改了、另一个地方忘了改导致的不一致。
+
+上面这些字段里真正影响结果的是少数几个：`act_seq_len`（决定动作块长度，同时是 `max_start` 公式里的 $L_a$）、`skip_frames`（决定样本稠密度）、`wan_height`/`wan_width`（决定视觉 token 数量进而影响训练速度）、`model.proprio_dim`/`action_dim`（必须等于 54，否则和真机对不上）。其余路径类字段只决定数据从哪读。这套 Hydra 插值链的依赖关系是单向的——顶层主配置是唯一源头：
+
+```mermaid
+flowchart TB
+    MAIN["train_config.yaml<br/>act_seq_len=10 等顶层键"] -->|"act_seq_len 插值"| DM["datamodule/tianji.yaml<br/>action_seq_len 继承顶层值"]
+    MAIN -->|"_target_ 反射构造"| MODEL["model: VPP_Policy<br/>proprio_dim / action_dim=54"]
+    DM -->|"instantiate"| DATA["TianjiDataModule<br/>读 root_data_dir"]
+    MAIN -->|"root_data_dir / depth_root_dir"| DATA
+    DATA --> DS["TianjiVideoDataset<br/>产出 rgb_obs/state/actions"]
+    DS --> TRAIN["train.py 主循环<br/>Accelerate 驱动"]
+```
+
+> **看图**：顶层 `train_config.yaml` 是唯一的源头，`${...}` 插值向下单向流动——改一处、下面自动同步。`_target_` 那一行让 Hydra 反射出 `VPP_Policy` 和 `TianjiDataModule`，所以换模型/换数据只需要改 YAML，不用动 `train.py`。
 
 ### 9.2 `train.py` 主循环结构
 

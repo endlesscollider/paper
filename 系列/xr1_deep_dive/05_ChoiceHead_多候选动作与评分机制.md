@@ -10,6 +10,8 @@ order: 6
 
 > **前情提要**：上一章拆解了 DiT 36 层动作头的内部结构。本章聚焦 XR-1 的独有设计——Choice Head，解释为什么要生成 5 个候选动作再选最好的。
 
+上一章讲完的 DiT 是一条"从噪声积分出动作"的路。本章讲并行的第二条路：VLM 在正常前向时顺带吐出 5 组候选动作和 5 个分数，训练时只罚最好的那组。读完你能说清它为什么几乎不花额外算力、训练时哪些候选拿到梯度、推理时分数为什么要取最小。
+
 **知识链接**：
 - 前置知识：[行为克隆与 RL 微调范式](/前置知识/000d_前置知识_行为克隆与RL微调范式)
 - 前代对照：XR-0 没有 Choice Head，直接输出单一动作
@@ -67,6 +69,41 @@ self.score_projector_choice = nn.Sequential(
     Projector(2560, 5),                       # 投影到 5 维
 )
 ```
+
+两个投影器接在 VLM 输出的不同位置上。下图标出了从 `input_ids` 到两路输出的形状变化：
+
+```mermaid
+flowchart TB
+    IDS["input_ids [B, L]"] --> MASK{"按 token_id 取值"}
+    MASK -->|"151671 ≤ id < 151730"| AH["ACTION 位置的 hidden<br/>[N_tok, 2560]"]
+    MASK -->|"id == 151669"| SH["SCORE 位置的 hidden<br/>[B, 2560]"]
+
+    AH --> AP1["action_projector_choice<br/>4 层 MLP 2560→2560"]
+    AP1 --> AP2["Linear 2560→300<br/>(300 = 60 × 5)"]
+    AP2 --> AO["候选动作 [N_tok, 300]"]
+
+    SH --> SP1["score_projector_choice<br/>4 层 MLP 2560→2560"]
+    SP1 --> SP2["Linear 2560→5"]
+    SP2 --> SO["5 个分数 [B, 5]"]
+```
+
+> **看图**：两路的唯一区别是最后一层投影的输出维度（300 对 5）。300 不是 5 个独立的 60 维向量，而是"60 维 × 5 组"摊平在一根轴上，后面 reshape 时才分开。
+
+Choice Loss 的训练逻辑是"五选一"，下图把每个样本的候选、误差、梯度的去向画在一起：
+
+```mermaid
+flowchart TB
+    P["predictions<br/>[N_tok, 300] → reshape<br/>[5, L, 60]"] --> ERR["与 GT 做 L1（逐元素）"]
+    GT["sample_target<br/>[L, 60] repeat 5 次"] --> ERR
+    M["sample_mask<br/>[L, 60] repeat 5 次"] --> ERR
+    ERR --> AVG["每组的平均误差<br/>choice_error [5]"]
+    AVG --> ARG["argmin → k*"]
+    AVG --> DET["detach（不传梯度）"]
+    ARG --> LOSS1["action loss = choice_error[k*]<br/>只有第 k* 组拿到梯度"]
+    DET --> LOSS2["score loss = MSE(score_pred, choice_error)<br/>Score 头单独训练"]
+```
+
+> **看图**：`argmin` 是 WTA 的关键——另外 4 组候选的误差只用于给分数当标签（经 `detach`），不会传回动作预测。`detach` 那个节点保证 Score 头的训练不会反过来干扰动作头。
 
 ## 3. 训练时的 Choice Head 前向
 

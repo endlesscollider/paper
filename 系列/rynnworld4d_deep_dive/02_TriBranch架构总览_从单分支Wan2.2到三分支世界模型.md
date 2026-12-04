@@ -73,6 +73,29 @@ RynnWorld-4D 的做法是**保留三种模态各自独立学习底层特征的�
 
 新概念引入前先回答三个问题。RynnWorld-4D 的三分支结构,和上面讲的单分支 Wan2.2 DiT block 是什么关系?——它是在原来的 `WanTransformerBlock` 基础上做**继承和扩展**:源码里 `RynnWorld4DTransformerBlock` 直接继承自 `WanTransformerBlock`,`__init__` 里先调用 `super().__init__()` 把原来那一整套 RGB 分支的层(`attn1`、`attn2`、`ffn`、`norm1/2/3`)原样建好,再往这个对象上"追加"深度和光流分支需要的新层。在什么阶段用?训练和推理都要用——这不是一个只在训练时插入、推理时可以跳过的辅助模块,三个分支是模型的常驻结构,前向传播每次都要跑三遍(某种意义上)。为什么需要它?因为要在"复用 Wan2.2 已经学到的强视频先验"和"给深度/光流留出独立学习空间"之间找平衡——完全共享参数学不好三种模态,完全独立训练三个模型又浪费了 Wan2.2 的预训练权重,继承+扩展是这两者的折中。
 
+先看继承关系落到对象上长什么样——哪些层是每条分支各自一份，哪些是三个分支共用的同一个对象：
+
+```mermaid
+classDiagram
+    class WanTransformerBlock {
+        +attn1 self-attn
+        +attn2 cross-attn
+        +ffn
+        +norm1/2/3
+    }
+    class RynnWorld4DTransformerBlock {
+        +attn1_depth, attn1_flow
+        +attn2_depth, attn2_flow
+        +norm1/2/3_depth, _flow
+        +ffn_depth, ffn_flow（可选）
+        +joint_* （第 4 章讲）
+    }
+    WanTransformerBlock <|-- RynnWorld4DTransformerBlock
+    note for RynnWorld4DTransformerBlock "attn2_depth.to_k/to_v/norm_k<br/>直接指向 attn2 同名对象（共享）"
+```
+
+> **看图**：继承箭头说明"RGB 分支的那套层白拿"，子类框里多出来的就是 depth/flow 两套追加层。最关键的细节写在 `note` 里——`attn2_depth.to_k` 不是复制出来的新权重，而是直接指向 `attn2.to_k` 这同一个对象，这就是下面表格"Cross-Attention 的 K/V 共享"那一行在代码里的真实样子。
+
 具体到 `RynnWorld4DTransformerBlock` 的构造函数,新增的层可以按下表梳理:
 
 | 组件 | RGB 分支(继承自父类) | Depth 分支(新增) | Flow 分支(新增) | 共享/独立 |

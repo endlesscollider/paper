@@ -8,6 +8,8 @@ order: 2
 
 # 第二章：三段式架构总览 —— VLM + DiT + Rectified Flow
 
+> **一句话**：这一章把 XR0 的完整数据流传成一张全局地图——三张图加一句指令进 VLM 得到 36 层 KV-Cache，噪声动作和当前状态进 16 层 DiT、每层用 cross-attention 查询这份缓存，外层的 Rectified Flow 负责训练目标（直线插值 + 常速回归）和推理（5 步 Euler）。每一步的张量形状都标清楚，方便后面各章随时回来对照。
+
 > 本章目标：建立 XR0 完整数据流的全局地图——从图像和指令输入，到 KV-Cache 生成，到 DiT 去噪，到最终输出动作块——每一步的张量形状都过一遍。
 
 **前情提要**：第 1 章说明了 XR0 选择的技术路线：VLM 理解 + DiT 生成 + Rectified Flow 训练算法。本章把这三段串成一个完整的数据流。
@@ -142,5 +144,28 @@ DiT 本身的 `forward` 方法（对应代码里的 `dit_forward`）是一个纯
 | DiT 输入序列 | `hidden_states` | `[1, 32, 1024]`（1 sink + 1 state + 30 action） |
 | DiT 输出（截取动作部分） | `hidden_states[:, -30:, :]` | `[1, 30, 1024]` |
 | 最终预测 | `output` (投影回动作维度) | `[1, 30, 32]` |
+
+这些形状串成一条链，关键的分叉和汇合点如下（也是后面各章反复回来对照的坐标）：
+
+```mermaid
+flowchart TB
+    PIX["pixel_values + input_ids"] --> VLM["VLM 前向<br/>use_cache=True"]
+    VLM --> KV["past_key_values<br/>36 组 [1, kv_heads, seq, hd]"]
+    VLM --> PLEN["position_ids 最大值"]
+
+    NOISE["noise [1,30,32]"] --> AP["action_emb<br/>→ [1,30,1024]"]
+    STATE["state [1,1,32]"] --> SP["state_projector<br/>→ [1,1,1024]"]
+    SINK["sink [1,1,1024]"] --> CAT["cat → hidden_states<br/>[1,32,1024]"]
+    AP --> CAT
+    SP --> CAT
+
+    KV -->|"每层 K,V 拼在序列前"| DIT["DiT 16 层<br/>AdaLN + GQA + SwiGLU"]
+    CAT --> DIT
+    PLEN -->|"RoPE 位置接续"| DIT
+    DIT --> OUT["取 action 部分<br/>[1,30,1024]"]
+    OUT --> FINAL["action_output_layer<br/>→ [1,30,32]"]
+```
+
+> **看图**：左边两个入口（VLM 产出的 KV、DiT 自己的 [sink,state,action] 序列）在 DiT 每一层的 Attention 里汇合——KV 作为 cross-attention 的 Key/Value，序列作为 Query。整条链上形状只有一次"变宽再变窄"：32 维动作 → 1024 维隐层 → 32 维动作。
 
 **下一章预告**：[第 3 章](./03_Qwen3VL骨干_视觉编码与MRoPE)深入 VLM 骨干网络内部，看图像具体怎么被切成 patch、怎么编码位置、怎么和文本 token 一起进入 Decoder 层。

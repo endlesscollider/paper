@@ -96,7 +96,7 @@ $$
 | 6 | +0.022 | 99.9% |
 | 7 | +0.012 | 100.0% |
 
-![FAST 示例：平滑轨迹与其 DCT 系数](/fast_dct_example.png){.img-wide}
+<img src="/fast_dct_example.png" alt="FAST 示例：平滑轨迹与其 DCT 系数" class="img-wide">
 
 > 平滑动作的能量几乎全在前三个低频系数里；$k \ge 3$ 的系数小到接近噪声。这正是"时间冗余"的频率化身：8 个数字里真正携带信息的只有两三个。
 

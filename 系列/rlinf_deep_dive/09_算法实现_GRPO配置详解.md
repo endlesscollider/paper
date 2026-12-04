@@ -12,6 +12,8 @@ order: 9
 
 > 如果对 GRPO 的分组采样、组内标准化思想还不熟悉，建议先读 [GRPO 前置知识](/前置知识/000m_前置知识_GRPO_Group_Relative_Policy_Optimization)——本章只讲 RLinf 怎么把这个思想落成配置和代码。
 
+上一章 PPO 用 Critic 估价值、再靠 GAE 把奖励往里折。这一章讲一条绕开 Critic 的路：同一个任务多跑几次，拿这几次的结果互相比较，好和坏是从"组内排名"里读出来的。要回答的具体工程问题是：这 8 次尝试在张量里是怎么排布的、均值方差沿哪个维度算；什么样的组其实提供了信号、什么样的组要直接扔掉、怎么扔才不破坏张量形状；同一个任务跑 8 次和一步收集几轮数据之间是什么乘法关系，一步训练到底要处理多少个 chunk；以及没了 Critic，为什么 clip 还得原样保留。读完能判断一个稀疏奖励任务适不适合 GRPO，也能把 `group_size`、`rollout_epoch`、`filter_rewards` 这几个参数算对。
+
 ## 一、GRPO 要解决什么问题
 
 PPO 的优势估计依赖一个训练好的 Critic——但 Critic 本身也需要训练，如果任务的 reward 非常稀疏（比如整条轨迹只有最后一刻的成功/失败），Critic 很难学出准确的价值预测，优势估计的质量就跟着变差。GRPO（Group Relative Policy Optimization）换了一个思路：不训练 Critic，而是对同一个任务**多跑几次**，让这几次的结果互相比较，谁的 reward 比这组的平均水平高就是好的、比平均水平低就是差的。这个"和组内同伴比"的相对排名，就直接充当了优势估计，完全不需要 Critic 参与。
@@ -25,6 +27,27 @@ PPO 的优势估计依赖一个训练好的 Critic——但 Critic 本身也需�
 | `group_size` | 1（每个任务跑一次） | 通常 4~8（每个任务跑多次） |
 | 显存占用 | 较高（多存一个 value head + 对应优化器状态） | 较低 |
 | 适用场景 | reward 稠密，Critic 容易学 | reward 稀疏（只有最终 success/fail） |
+
+优势从哪里来，是这两个算法唯一的根本分歧，围绕它的整套流程都跟着变：
+
+```mermaid
+flowchart TD
+    subgraph PPO["PPO：学一个 Critic"]
+        P1["采集轨迹"] --> P2["Critic 预测 V(s)"]
+        P2 --> P3["GAE 从末端奖励往前折"]
+        P3 --> P4["advantages = returns - V(s)"]
+        P4 --> P5["actor_critic loss<br/>策略 + 价值两个头"]
+    end
+    subgraph GRPO["GRPO：组内互相比较"]
+        G1["同一任务跑 group_size 次"] --> G2["rewards.view(-1, group_size)"]
+        G2 --> G3["沿组内维算 mean/std"]
+        G3 --> G4["advantages = (r - mean)/std"]
+        G4 --> G5["filter_rewards<br/>踢掉无区分度的组"]
+        G5 --> G6["actor loss<br/>只更新策略"]
+    end
+```
+
+> **看图**：左边 PPO 多了一个 Critic 模块和 GAE 这条折现链路，右边 GRPO 把整条链路换成"同组结果减均值除标准差"这一步。注意 `filter_rewards` 只出现在右边——全成功或全失败的组在 PPO 里由 Critic 平滑掉，在 GRPO 里必须显式丢弃。
 
 ## 二、group_size：怎么让"多跑几次"产生优势信号
 
@@ -95,6 +118,21 @@ rollout_batch["loss_mask"] = reward_filter_mask & rollout_batch["loss_mask"]
 ```
 
 `0.1` 和 `0.9` 这两个阈值不是精确的"全成功/全失败"判定（`group_size=8` 时真正的全失败均值是 0，全成功是 1），留出一点缓冲区间的原因是：即使 7 比 1 这种接近极端的组，区分度也已经很弱，同样值得过滤掉，把训练预算留给更有信息量的中间地带的组。
+
+从数据形状看，这一步不删行、不缩张量，只是把不合格的组在 `loss_mask` 上标成 0，让它们对梯度贡献为 0：
+
+```mermaid
+flowchart LR
+    A["reward_matrix<br/>[num_prompts, group_size]"] --> B["mean(dim=1)<br/>[num_prompts] 每组平均分"]
+    B --> C{"落在 [0.1, 0.9]?"}
+    C -- "是（有区分度）" --> D["reward_filter_mask=True"]
+    C -- "否（全成功/全失败/接近极端）" --> E["reward_filter_mask=False"]
+    D --> F["loss_mask = reward_filter_mask & 原 loss_mask"]
+    E --> F
+    F --> G["被过滤组 loss 贡献 ×0<br/>张量形状不变"]
+```
+
+> **看图**：判定用的是"组平均 reward"这一个标量，而不是组内每一个值；过滤动作落在 `loss_mask` 上而不是张量切片上——保留形状是为了让后续 batch 维度的 reshape 和 GAE/标准化都不需要额外分支处理空组。
 
 ## 四、rollout_epoch 与 group_size 如何共同决定数据量
 

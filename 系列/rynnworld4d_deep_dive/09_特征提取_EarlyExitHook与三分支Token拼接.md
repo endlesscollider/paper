@@ -8,6 +8,8 @@ order: 9
 
 # 特征提取：Early-Exit Hook 与三分支 Token 拼接
 
+> **一句话**：这一章打开第 8 章当作黑箱的 `TVP_encoder`（`WanFeatureExtractor`），讲清楚它怎么只跑一次单步前向就拿到世界模型中间层的激活值当视觉特征。核心是两层 Early-Exit：初始化时物理砍掉用不到的 Transformer 层省显存，前向时用哨兵 hook 抛异常提前跳出、省掉收尾计算；再讲输入怎么用"首帧真实 + 其余噪声"拼出来，最后落到 9216 维三分支拼接特征的来源。
+
 > **前情提要**：第 8 章给出了 `VPP_Policy` 的整体数据流——冻结的三分支世界模型（代码里叫 `self.TVP_encoder`，就是本章要打开的 `WanFeatureExtractor`）先把一张首帧图像变成一份视觉特征，`Video_Former`（Perceiver Resampler 3D）把这份特征压缩成 224 个 token，Flow Matching 策略头再把压缩后的 token 变成机械臂动作。第 8 章把 `TVP_encoder` 当作一个黑箱：输入一张图，输出 `condition_dim=9216` 的特征。这一章把这个黑箱打开。
 >
 > **相关阅读**：[Perceiver Resampler：跨模态 Token 压缩](/前置知识/002o_前置知识_Perceiver_Resampler跨模态Token压缩)（本章输出的下一步去向）、[KV-Cache 与自回归解码](/前置知识/002m_前置知识_KV_Cache与自回归解码)（本章的 Early-Exit 思路可以类比其中"复用已经算过的中间结果"的原则）、第 2 章 [Tri-Branch 架构总览](./02_TriBranch架构总览_从单分支Wan2.2到三分支世界模型)（`inner_dim=3072`、`patch_size=(1,2,2)`、VAE 空间压缩比 16 的定义来源）、第 6 章 [世界模型推理](./06_世界模型推理_50步联合去噪完整流程)（首帧条件注入的写法在这里被复用）
@@ -53,6 +55,24 @@ Policy 要解决的问题不是"生成一段视频"，而是"看到这张图之�
 - **第二层：每次前向传播时，用异常提前跳出调用栈**——`_transformer_step_rynnworld4d` 里注册一个"哨兵" hook，一旦跑到不再需要往后跑的那一层，就抛出一个异常，把 Python 的函数调用栈直接炸穿，跳出 `self.transformer(...)` 这次调用。
 
 这两层解决的是不同的问题，缺一个都不完整。只讲清楚它们的区别，才能理解为什么源码要同时做两件事。
+
+把两层放在同一条时间轴上对比，最容易看清各自的职责边界：
+
+```mermaid
+flowchart LR
+    subgraph L1["第一层：__init__ 物理截断（一次性）"]
+        A1["加载 30 层 blocks"] --> A2["blocks = blocks[:20]"]
+        A2 --> A3["第 21-30 层对象失去引用<br/>gc + empty_cache 释放显存"]
+    end
+    subgraph L2["第二层：forward 异常跳出（每次调用）"]
+        B1["注册 capture hook @ 第15层"] --> B2["注册 stop hook @ 第19层"]
+        B2 --> B3["跑第 0…19 层"]
+        B3 --> B4["raise _StopForward<br/>跳过 norm_out/proj_out/unpatchify"]
+    end
+    L1 -->|"截断后的 20 层<br/>才是第二层看到的模型"| L2
+```
+
+> **看图**：左边是"模型里根本没有的层"，右边是"模型里有、但这次运行提前不跑的收尾步骤"。两层串联，第一层的产出（只剩 20 层的模型）正是第二层操作的对象——所以截断层数必须 ≥ 提取层下标 + 1，否则要提取的那层根本不在模型里。
 
 ### 2.1 第一层：`__init__` 里的物理截断
 
@@ -403,6 +423,27 @@ f = torch.cat(branch_feats, dim=2)   # 这一次沿 channel 维拼接
 ```
 
 这里的两次"拼接"容易混在一起，务必分清楚它们发生在不同的维度、解决不同的问题：**第一次拼接（hook 里）沿 token 序列维，目的是用一次 `torch.cat` 把三分支的输出打包成一个张量，方便存进 `captured` 字典、不用给每个分支单独开一个 hook；第二次拼接（这里）沿 channel 维，目的是把"同一个空间-时间位置上，三个分支各自的 3072 维特征"合并成一个更宽的向量，让下游的每一个 token 天然携带三种模态的信息。**
+
+两次拼接的维度差异，是这一节最绕的地方，画出来对比：
+
+```mermaid
+flowchart TB
+    subgraph HOOK["hook 内：沿 token 维拼接（dim=1）"]
+        direction LR
+        V["video (B, 1029, 3072)"] --> CAT1["torch.cat dim=1<br/>→ (B, 3087, 3072)"]
+        D["depth (B, 1029, 3072)"] --> CAT1
+        F["flow (B, 1029, 3072)"] --> CAT1
+        CAT1 --> CAP["存进 captured[idx]<br/>通道数仍是 3072"]
+    end
+    subgraph FWD["forward 内：拆开再沿 channel 维拼接（dim=2）"]
+        direction LR
+        SP["out.split(1029, dim=1)<br/>还原 3 份 (B,1029,3072)"] --> RE["rearrange<br/>→ 每份 (B,21,3072,7,7)"]
+        RE --> CAT2["torch.cat dim=2<br/>→ (B,21,9216,7,7)"]
+    end
+    CAP -->|"拿到打包好的长序列"| SP
+```
+
+> **看图**：上面一次把三份 token 接成更长的序列（长度 3072 不变），下面一次把三份 token 在通道上叠宽（长度变 9216）。真正喂给 `Video_Former` 的是下面那个更宽的版本——这样每个 token 对应一个具体的时空位置、自带三种模态，Perceiver 的 Cross-Attention 才能把它们当成"一个位置的完整描述"。
 
 `out.split(n_tokens_per_branch, dim=1)` 把 `(B, 3087, 3072)` 按 1029 一段切成 3 份，正好还原出 video/depth/flow 各自的 `(B, 1029, 3072)`。`rearrange(br, "b (f h w) c -> b f c h w", ...)` 把长度为 1029 的序列维拆回 `(21, 7, 7)` 三个维度,并把 channel 维 `c` 挪到第二位,变成 `(B, 21, 3072, 7, 7)`。三个分支各自完成这一步之后,`torch.cat(branch_feats, dim=2)` 沿着 `dim=2`(也就是 channel 维)把三个 `(B,21,3072,7,7)` 拼起来:
 

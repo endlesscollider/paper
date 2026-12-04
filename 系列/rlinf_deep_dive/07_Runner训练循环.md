@@ -10,6 +10,8 @@ order: 7
 
 > 前情提要：上一章详解了 FSDP 训练后端——Actor Worker 内部怎么管理模型和显存。本章往上一层看：谁在指挥 Actor、Rollout、Env 这几个 Worker 按什么顺序、什么节奏配合工作？答案是 Runner。
 
+Worker 各自都只知道自己那一步怎么做，却不知道"此刻该轮到谁"。本章要回答的是这个调度问题：同步模式下一次迭代到底按什么顺序触发哪几个动作、为什么等待的是 Actor 而不是直接等 Env；异步模式下为了让采集和训练真正并行，代码改了哪三处；以及被"跳过"的权重同步会带来什么后果、用什么东西兜底。读完你能判断自己的部署该选同步还是异步，也能看懂日志里每个阶段的耗时归属。
+
 ## 一、Runner 要解决什么问题
 
 前几章讲的 Worker（Actor/Rollout/Env/Reward）各自只知道怎么做自己的事：Env 知道怎么和仿真器交互，Rollout 知道怎么推理出动作，Actor 知道怎么训练。但没有一个 Worker 知道"现在应该干什么"——现在是该采集数据了，还是该同步权重了，还是该存 checkpoint 了？
@@ -71,6 +73,35 @@ if save_model:
 ```
 
 四个阶段严格顺序执行，任何一步没完成，下一步都不会开始——这就是"同步"的含义。
+
+把这四个阶段画到一根时间轴上，能看清"等待"发生在哪里：
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant R as Runner
+    participant A as Actor
+    participant E as Env
+    participant P as Rollout
+
+    R->>A: （若到间隔）update_rollout_weights()
+    A->>P: NCCL 发权重并等待完成
+    R->>E: interact() 启动采集
+    R->>P: generate() 启动推理
+    E->>P: 观测 ↔ 动作（见第 05 章）
+    E->>A: 攒满 Trajectory 发给 actor_channel
+    R->>A: recv_rollout_trajectories().wait()
+    R->>A: compute_advantages_and_returns().wait()
+    R->>A: run_training().wait()
+    A-->>R: actor_training_metrics
+    R->>R: global_step += 1
+    opt 到评估/保存点
+        R->>A: update_rollout_weights() 先同步
+        R->>E: evaluate()
+    end
+```
+
+> **看图**：横向的"空档"就是同步模式的浪费——采集阶段 Actor 在等，训练阶段 Env/Rollout 在等，两条竖线之间没有重叠。这正是第三节异步模式要消掉的部分。另外注意 `env_handle` 在这一段里并没有被 wait，它要等到统一收 metrics 时才收。
 
 ### 2.2 评估复用了训练的 Channel
 
@@ -150,6 +181,33 @@ alpha = torch.clamp(version_gap / version_diff, 0.0, 1.0)
 ```
 
 **为什么要算这个 `alpha`**：如果数据是最新策略产出的（`version_diff` 很小甚至是 0），几乎不需要修正；如果数据落后了好几个版本，需要在"旧策略的 logprob"和"当前策略的 logprob"之间插值出一个"过渡版本"（proximal policy）作为重要性采样的基准，`alpha` 就是这个插值系数——数据越旧，`alpha` 越接近 1，插值点越靠近当前策略。这一步的目的是让重要性采样比值不会因为版本差太多而剧烈震荡，训练更稳定。具体的插值和 clip 逻辑属于算法细节，后面 PPO 章节还会再展开，这里只需要知道：**版本号是异步训练下"数据不新鲜"问题的追踪手段，插值修正是用来抵消这种不新鲜带来的偏差**。
+
+把异步模式三条时间线并排画出来，"谁不等谁"就清楚了：
+
+```mermaid
+flowchart LR
+    subgraph 采集线["采集线（run() 开头的长驻服务）"]
+        E["env.interact()<br/>一直跑"] --> RC["轨迹不断写入<br/>actor_channel"]
+        P["rollout.generate()<br/>一直跑"] -.->|"观测/动作循环"| E
+    end
+    subgraph 训练线["训练线（主 while 循环）"]
+        T["actor.run_training()"] --> Q{"拿到足够<br/>一个 batch?"}
+        Q -- "否" --> S["sleep(1s) 再试"]
+        S --> T
+        Q -- "是" --> U["global_step += 1"]
+    end
+    subgraph 同步线["权重同步线（尽力而为）"]
+        W["update_rollout_weights(no_wait)"]
+        W --> CHK{"上次同步<br/>done() 了?"}
+        CHK -- "否" --> SKIP["跳过本次<br/>coalesced+1"]
+        CHK -- "是" --> SEND["NCCL 发出，不等待"]
+    end
+    RC --> T
+    SEND -. "新权重" .-> P
+    SKIP -. "旧权重继续用" .-> P
+```
+
+> **看图**：三条线之间没有互相 wait 的箭头——采集线只管往 Channel 灌，训练线只管问 Channel 要，同步线只在"上一次已经传完"时才发新的。图底部两条虚线是同一个分支的两条出路，走了 `SKIP` 那条就意味着 Rollout 这一轮还在用旧权重，这就是第 3.3 节版本号修正要处理的情况。
 
 ## 四、两种模式该怎么选
 

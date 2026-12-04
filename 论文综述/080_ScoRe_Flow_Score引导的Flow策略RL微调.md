@@ -12,6 +12,8 @@ star: 4
 > **作者**: Xiaotian Qiu, Lukai Chen, Jinhao Li, Qi Sun, Cheng Zhuo, Guohao Dai  
 > **发表**: arXiv:2604.10962, ICML 2026  
 
+> **一句话**：Flow Matching 策略要做 RL 微调，难点在于采样过程是确定性的 ODE，没有可探索的随机性和可计算的 log-prob。已有的 ReinFlow 只往 ODE 里加噪声，能调"探索多大"，却改不了"往哪走"。ScoRe-Flow 证明线性 flow 的 score 可以从预训练速度场做一次代数变换免费算出来，于是给 drift 加上一项 score 修正，让 mean 和 variance 各自可学；再加一个 $(1-t)$ 衰减因子压住终点处的发散。结果在 D4RL 和机器人操作任务上收敛快 2.4 倍、最高成功率 98.3%。
+
 **知识链接**：
 - [Flow Matching 与连续归一化流](/前置知识/000g_前置知识_Flow_Matching与连续归一化流) — Flow Matching 的基本原理（ODE 生成、速度场学习）
 - [Score Function（密度梯度）与 Score Matching](/前置知识/001t_前置知识_Score_Function密度梯度与Score_Matching) — ⚠️ **必读**：Score function $\nabla_x \log p(x)$ 的定义、直觉和在生成模型中的角色
@@ -225,6 +227,12 @@ $$
 
 **关键设计洞察**：② 和 ③ 是**解耦的**——可以独立控制"往哪偏"和"探索多少"。之前的方法（如 Score-SDE 消融）把两者绑定为 $\sigma = \sqrt{2\alpha}$，灵活性不够。
 
+下图把这三种采样策略横向摆在一起：最上面是确定性 flow（没有探索），中间是只加噪声的 ReinFlow（只能抖，不能改方向），最下面是本文 ScoRe-Flow（同时修正方向和探索幅度）。
+
+<img src="/080scoreflow_1.webp" alt="三种 flow 策略采样方式的对比：确定性 flow、只加噪声的 ReinFlow、以及同时修正方向和噪声的 ScoRe-Flow" class="img-wide">
+
+> **图解**：三行分别是三种策略沿 flow 采样时的轨迹形态。看中间那行 ReinFlow——粒子只在原路线附近抖动，整体走向没变；看最下面那行 ScoRe-Flow——轨迹不仅抖动，整体还朝数据的密集区域发生了偏移。这正是本节说的"②调整 mean、③调整 variance"，两者互补而不是互相绑定。
+
 **和 ReinFlow 对比**：
 
 | | ReinFlow | ScoRe-Flow |
@@ -261,7 +269,7 @@ $$
 
 **数值验证**：
 
-| $t$ | $|s_t| \sim \frac{1}{1-t}$ | $(1-t)$ 因子 | 乘积 $\sim 1$ |
+| $t$ | $\lvert s_t\rvert \sim \frac{1}{1-t}$ | $(1-t)$ 因子 | 乘积 $\sim 1$ |
 |-----|---------------------------|-------------|--------------|
 | 0.0 | 1.0 | 1.0 | 1.0 |
 | 0.5 | 2.0 | 0.5 | 1.0 |
@@ -534,6 +542,12 @@ Score-SDE（论文中的消融实验）把 score 强度和噪声强度绑定为 
 | vs DPPO（扩散策略 + PPO，$K=50$） | 快 **21.9 倍** |
 
 收敛快的原因：score drift 让策略在每个 PPO 更新后更快地"找到"好动作区域，而不是靠随机噪声碰运气。
+
+下图把 D4RL 运动任务上的实际耗时按任务逐项画出来（单位是秒，数值越低越快），左边是相对 DPPO 的倍数，右边是在相同去噪步数 $K=4$ 下相对 ReinFlow 的倍数：
+
+<img src="/080scoreflow_2.webp" alt="D4RL 运动任务上的实际耗时对比条图，展示 ScoRe-Flow 相对 DPPO 和 ReinFlow 的加速倍数" class="img-full">
+
+> **图解**：横条越长代表越慢。Hopper-v2 上相对 DPPO 的加速最高达 94.2 倍，三个任务平均 21.9 倍——这个差距主要来自 flow 只需很少去噪步数的结构优势。真正属于算法本身的贡献，是右侧与 ReinFlow 在相同 $K=4$ 步下的对比：平均快 2.4 倍，说明 score drift 确实让每步更新更有效，而不仅仅是"流程更快"。
 
 ### 7.2 操作任务
 

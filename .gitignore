@@ -29,3 +29,6 @@ scripts/_tmp_*.json
 # 构建临时产物
 .vitepress/.temp/
 __pycache__/
+
+# 本地批处理工作目录
+.work/

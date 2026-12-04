@@ -233,6 +233,29 @@ flowchart LR
 
 **为什么 $t \times 1000$**：原始 $t \in [0, 1]$ 的范围太窄——正弦编码的频率设计（`max_period=10000`）更适合 $[0, 1000]$ 量级的输入，这样不同 $t$ 值之间的编码差异更明显。
 
+这 6 组参数进入 DecoderLayer 后，两两配成"shift/scale 管输入、gate 管输出"，分别作用在 Attention 和 MLP 两个子层上：
+
+```mermaid
+flowchart TB
+    TMOD["t_modulate [B, 6, 1024]"] --> ADD["+ adaln_table[6, 1024]<br/>(本层独有偏置)"]
+    ADD --> CH["chunk(6) 拆成 6 份<br/>各 [B, 1, 1024]"]
+    CH --> A1["shift_attn β₁"]
+    CH --> A2["scale_attn γ₁"]
+    CH --> A3["gate_attn α₁"]
+    CH --> M1["shift_mlp β₂"]
+    CH --> M2["scale_mlp γ₂"]
+    CH --> M3["gate_mlp α₂"]
+    A1 --> ATTN["Attention 子层输入"]
+    A2 --> ATTN
+    ATTN --> GA["乘 α₁ 后加残差"]
+    M1 --> MLP["MLP 子层输入"]
+    M2 --> MLP
+    MLP --> GM["乘 α₂ 后加残差"]
+    GA --> MLP
+```
+
+> **看图**：6 组参数名字虽多，规律只有一条——`shift/scale` 在子层入口调制归一化后的特征，`gate` 在子层出口控制残差贡献。`adaln_table` 让每层在相同 `t` 下也有不同的调制效果。
+
 ### 5.2 6 组参数的语义
 
 投影出的 6144 维向量被 reshape 为 $[B, 6, 1024]$，对应：

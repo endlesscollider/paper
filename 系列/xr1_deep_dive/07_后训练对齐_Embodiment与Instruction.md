@@ -10,6 +10,8 @@ order: 8
 
 > **前情提要**：上一章完整拆解了 Rectified Flow 训练目标和频率域 Loss。本章进入 Stage 2——预训练出来的通用模型如何通过后训练对齐到具体机器人和自然语言指令。
 
+预训练后的模型会"看图和动作"，但不知道这台机器人有哪些关节、也不懂"帮我倒水"这种话。本章讲后训练怎么补这两块：体态对齐和数据混合怎么办、指令对齐为什么代价不大、以及为什么预训练的规模能一路传递到真机成绩。读完你能说清 Stage 2 相对 Stage 1 究竟改了哪几处输入。
+
 **知识链接**：
 - 前置知识：[行为克隆与 RL 微调范式](/前置知识/000d_前置知识_行为克隆与RL微调范式)
 - 前代对照：[XR-0 数据管线](/系列/xr0_deep_dive/09_数据管线_JSON标注与相对动作计算)
@@ -44,6 +46,26 @@ order: 8
 3. Loss 计算时用 `action_mask` 只在该机器人有效的维度上监督
 
 `action_mask` 的设计让不同体态的数据可以混合训练——比如只有单臂的数据，其右臂维度的 mask 就是 0，loss 不在这些维度上计算。
+
+两轴对齐在整条链路上是并联的两处改动，下图把"改了什么"和"对损失的影响"分开画：
+
+```mermaid
+flowchart LR
+    subgraph IN["输入（与预训练相同结构）"]
+        IMG["三视角图像<br/>单视角 → 三视角"]
+        TXT["文本<br/>描述 → 指令"]
+        ACT["动作<br/>7d → 60d"]
+    end
+    IMG --> VLM["VLM 骨干<br/>权重继承预训练"]
+    TXT --> VLM
+    VLM --> DIT["DiT 动作头"]
+    ACT --> DIT
+    DIT --> PRED["预测 60 维动作"]
+    PRED --> MASK["action_mask<br/>只在本体态有效维度算 loss"]
+    MASK --> LOSS["与预训练相同的 MSE+FFT"]
+```
+
+> **看图**：架构一行没改，变的是三处输入的形态和 `action_mask` 的范围。所谓"两轴对齐"，一轴落在 `ACT`/`MASK`（体态），一轴落在 `TXT`（指令）。
 
 ### 2.2 Instruction Alignment（指令对齐）
 
@@ -103,6 +125,21 @@ Generate robot actions for the task:
 ```
 
 每个 `<image>` placeholder 对应一路相机的当前帧。
+
+三路相机在 prompt 里按固定顺序拼接，占位符和图像一一对应：
+
+```mermaid
+flowchart LR
+    P1["Ego View 段<br/>image 占位符"] --> E["第 1 张<br/>ego 当前帧"]
+    P2["Left-Wrist View 段<br/>image 占位符"] --> L["第 2 张<br/>wrist_left 当前帧"]
+    P3["Right-Wrist View 段<br/>image 占位符"] --> R["第 3 张<br/>wrist_right 当前帧"]
+    INSTR["Generate robot actions for the task<br/>加 instruction"] --> SEQ["完整对话序列"]
+    E --> SEQ
+    L --> SEQ
+    R --> SEQ
+```
+
+> **看图**：顺序是硬约定——第几个 `# ... View` 标题后的 `<image>` 就必须喂第几路相机，否则 VLM 会把左腕画面当成右腕理解。这个模板和 XR-0 第十章 `_messages` 里按顺序 `pool.pop(0)` 的逻辑是同一套。
 
 ## 4. 后训练的具体配置
 
