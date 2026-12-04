@@ -298,7 +298,7 @@ plt.show()
 
 运行结果：
 
-<img src=”/twist_se3_exp_map_demo.png” alt=”Twist 指数映射可视化：螺旋轨迹、坐标系演变与 SE(3) 合法性验证” class=”img-wide”>
+<img src="/twist_se3_exp_map_demo.png" alt="Twist 指数映射可视化：螺旋轨迹、坐标系演变与 SE(3) 合法性验证" class="img-wide">
 
 > 左：点 $[1,0,0]$ 在 Twist $(\boldsymbol\omega=[0,0,1],\;\mathbf v=[0,0,0.1])$ 作用下从绿色起点沿橙色螺旋轨迹运动到红色终点——绕 $z$ 轴旋转 90° 的同时沿 $z$ 轴上升 $0.1\times\pi/2\approx0.157\;\text{m}$，五个位置处的 RGB 坐标架清楚展示了刚体朝向的连续变化。右：最终齐次变换矩阵的正交性偏差为机器精度级别（$\sim10^{-16}$），行列式精确等于 1——这两个性质正是使用指数映射（而非直接累加旋转增量）的工程价值：无论积分多少步，结果始终是合法的 $SE(3)$ 变换。
 

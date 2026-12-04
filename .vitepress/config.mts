@@ -426,6 +426,8 @@ export default withMermaid(defineConfig({
   lang: 'zh-CN',
   base: process.env.GITHUB_ACTIONS ? '/paper/' : '/',
   cleanUrls: true,
+  // 排障开关：BUILD_EXCLUDE='/系列/**,/论文综述/**' 可在构建时排除部分内容，用于定位 OOM
+  srcExclude: process.env.BUILD_EXCLUDE ? process.env.BUILD_EXCLUDE.split(',') : undefined,
 
   themeConfig: {
     nav: [
