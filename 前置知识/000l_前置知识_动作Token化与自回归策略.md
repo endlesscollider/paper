@@ -1,8 +1,9 @@
 ---
 title: 动作 Token 化与自回归策略
 order: 12
+topicOrder: 2
 tags: [VLA, 深度学习]
-category: 前置知识
+category: 机器人学·VLA与数据
 ---
 
 # 前置知识：动作 Token 化与自回归策略（VLA 如何把机器人动作变成"说话"）

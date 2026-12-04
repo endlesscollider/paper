@@ -1,8 +1,9 @@
 ---
 title: Consistency Model 公式推导详解
 order: 8.5
+topicOrder: 9
 tags: [扩散模型, 深度学习, 公式推导]
-category: 前置知识
+category: 生成模型·扩散与Flow基础
 ---
 
 # 前置知识：Consistency Model 公式推导详解

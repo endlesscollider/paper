@@ -135,6 +135,8 @@ declare const data: DailyArticleMeta[]
 export { data }
 
 export default {
+  // dev 模式下监听内容文件，新增/修改/删除自动重算并刷新页面
+  watch: ['../../每日快报/*.md'],
   load(): DailyArticleMeta[] {
     const dailyDir = path.resolve(__dirname, '../../每日快报')
     if (!fs.existsSync(dailyDir)) return []
@@ -145,26 +147,32 @@ export default {
       .reverse()
 
     return files.map(file => {
-      const raw = fs.readFileSync(path.join(dailyDir, file), 'utf-8')
-      const { data: fm, content } = matter(raw)
-      const slug = file.replace(/\.md$/, '')
-      const dateStr = fm.date || slug
-      const isEmpty = checkEmpty(content)
-      const sections = isEmpty ? [] : extractSections(content)
-      const highlights = isEmpty ? [] : extractHighlights(content)
-      const totalItems = sections.reduce((sum, s) => sum + s.count, 0)
+      try {
+        const raw = fs.readFileSync(path.join(dailyDir, file), 'utf-8')
+        const { data: fm, content } = matter(raw)
+        const slug = file.replace(/\.md$/, '')
+        const dateStr = fm.date || slug
+        const isEmpty = checkEmpty(content)
+        const sections = isEmpty ? [] : extractSections(content)
+        const highlights = isEmpty ? [] : extractHighlights(content)
+        const totalItems = sections.reduce((sum, s) => sum + s.count, 0)
 
-      return {
-        title: fm.title || `每日快报 ${slug}`,
-        link: `/每日快报/${slug}`,
-        order: fm.order ?? (parseInt(slug.replace(/-/g, ''), 10) || 0),
-        date: dateStr,
-        weekday: getWeekday(dateStr),
-        sections,
-        highlights,
-        totalItems,
-        isEmpty,
-      } as DailyArticleMeta
-    })
+        return {
+          title: fm.title || `每日快报 ${slug}`,
+          link: `/每日快报/${slug}`,
+          order: fm.order ?? (parseInt(slug.replace(/-/g, ''), 10) || 0),
+          date: dateStr,
+          weekday: getWeekday(dateStr),
+          sections,
+          highlights,
+          totalItems,
+          isEmpty,
+        } as DailyArticleMeta
+      } catch (e: any) {
+        // 单个文件解析失败只跳过它自己，不拖垮整个列表
+        console.warn(`[daily.data] 跳过解析失败的文件 每日快报/${file}:`, e?.message ?? e)
+        return null
+      }
+    }).filter(Boolean) as DailyArticleMeta[]
   }
 }

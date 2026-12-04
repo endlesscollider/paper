@@ -127,6 +127,30 @@ out_f = self.joint_out_flow(out_f)
 
 **这三段代码在做什么**：每条分支的 Q 都要去"看"**另外两条**分支的 K/V（不看自己），具体做法是先把另外两条分支的 K 沿 token 维拼接（`torch.cat([k_d, k_f], dim=1)`），V 也同样拼接，再送进标准的多头注意力计算，最后过各自的输出投影。
 
+谁查谁、拼哪两份 K/V，用一张图把三条分支的"视线方向"画清楚最省事：
+
+```mermaid
+flowchart TB
+    subgraph 非unidirectional
+        QV["q_video"] -->|"查 [k_d, k_f]"| KV1(("拼接 2N token<br/>统一 softmax"))
+        KD["k_d, v_d"] --> KV1
+        KF["k_f, v_f"] --> KV1
+        KV1 --> OV["out_v → joint_out_video"]
+
+        QD["q_depth"] -->|"查 [k_v, k_f]"| KV2(("拼接 2N token"))
+        KV["k_v, v_v"] --> KV2
+        KF --> KV2
+        KV2 --> OD["out_d → joint_out_depth"]
+
+        QF["q_flow"] -->|"查 [k_v, k_d]"| KV3(("拼接 2N token"))
+        KV --> KV3
+        KD --> KV3
+        KV3 --> OF["out_f → joint_out_flow"]
+    end
+```
+
+> **看图**：每条分支的 Q 只伸向**另外两条**分支的 K/V，自己那份不查。三处 `拼接 2N token` 是同一件事：把两份 K/V 拼起来后**统一做一次 softmax**，而不是各做一次再相加——这正是下面"为什么拼在一起"要讲的竞争关系。
+
 **逐符号拆解**（以 depth 分支为例）：
 
 | 符号 | 数学含义 | 具体是什么 | 典型形状 |
@@ -236,6 +260,28 @@ hidden_states_flow = hidden_states_flow + joint_f * self.joint_gate_flow.tanh()
 这里 `joint_out_*` 清零 + `joint_gate_*` 初始化为 1（不是 0）的组合，正是 [Zero-Init 门控与渐进式模块注入](/前置知识/002n_前置知识_Zero-Init门控与渐进式模块注入)里讲过的方案——`joint_out_*` 的权重清零保证了 Joint Attention 插入瞬间贡献恒为零（$joint_v = joint_out\_video(\text{attn output}) = 0$，因为权重是 0），但门控 $\tanh(1)\approx0.762$ 不为零，保证了反向传播时 `joint_out_video` 权重能立刻拿到非零梯度（梯度里带着这个 $0.762$ 的因子），不会陷入"两个都是零、谁都学不动"的死锁。
 
 `joint_gate_video_decay` 只出现在 video 分支这一行、且只在非 unidirectional 路径下生效——这对应第 3 章提到的一个可选高级选项 `joint_video_decay`：如果 Stage3 训练时把这个开关打开，训练脚本会在每个 step 手动把这个 buffer 从 1 按余弦曲线降到 0（`0.5 * (1 + cos(π * progress))`），效果是让 depth/flow 向 video 的信息注入强度随训练推进逐渐关掉，最终让 video 分支的前向路径退化成和 Stage1（`fusion_mode=none`）完全一致的独立计算，这是为了在训练末期彻底排除跨模态干扰对 RGB 生成质量的任何影响,同时保留 depth/flow 从跨模态注意力里学到的能力。这个机制不是必选项，`joint_unidirectional=True`（第 6 节讲的路径,`joint_v` 恒为 `None`）时根本不会执行到这一行，因为 video 分支从设计上就不接收任何 joint 输出，`joint_gate_video_decay` 这个乘法自然也无从谈起。
+
+把第 1 到第 8 节串成一次前向，每个开关作用在链路哪一段就清楚了：
+
+```mermaid
+flowchart TD
+    A["三支隐藏状态<br/>h_v / h_d / h_f"] --> B["joint_align_*<br/>各支独立 LayerNorm"]
+    B --> C["joint_kv_* 出 K/V<br/>joint_q_* 出 Q"]
+    C --> D["joint_norm_q / joint_norm_k<br/>三分支共用 RMSNorm"]
+    D --> E{"joint_frame_wise?"}
+    E -- "True" --> F["to_per_frame<br/>(B,T,S,dim)→(B·T,S,dim)"]
+    E -- "False" --> G["直接全局 attention"]
+    F --> H{"joint_unidirectional?"}
+    G --> H
+    H -- "True" --> I["d/f 只查 k_v,v_v<br/>video 侧 out_v=None"]
+    H -- "False" --> J["各查另两支拼接 KV<br/>三分支都有输出"]
+    I --> K["joint_out_* 投影<br/>Zero-Init"]
+    J --> K
+    K --> L["× tanh(joint_gate_*)<br/>video 再乘 decay"]
+    L --> M["加回各支 hidden_states"]
+```
+
+> **看图**：从上往下就是 `forward` 一次调用经过的每一步，两处菱形是 `joint_frame_wise` 和 `joint_unidirectional` 两个开关，它们只改变"注意力在多大范围、往哪个方向算"，前面的归一化和投影、后面的门控相加都不变。最底部的 `× tanh(gate)` 就是第 8 节讲的"插入瞬间贡献为零、但不陷入梯度死锁"那一步。
 
 ## 9. 三条分支之外：`enable_joint` 怎么控制哪些层插入这个模块
 

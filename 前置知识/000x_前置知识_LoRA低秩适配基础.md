@@ -1,8 +1,9 @@
 ---
 title: LoRA 低秩适配基础
 order: 24
+topicOrder: 2
 tags: [参数高效微调, LoRA, 大模型]
-category: 前置知识
+category: 深度学习·微调与持续学习
 ---
 
 # 前置知识：LoRA (Low-Rank Adaptation)——大模型参数高效微调的核心方法

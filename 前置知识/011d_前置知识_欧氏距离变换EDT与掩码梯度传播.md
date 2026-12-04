@@ -1,8 +1,9 @@
 ---
 title: 欧氏距离变换（EDT）：让二值掩码变成全局可微的距离场
 order: 114
+topicOrder: 10
 tags: [图像处理, 距离变换, 掩码损失, 可微渲染, 3DGS]
-category: 前置知识
+category: 视觉与3D·重建与表征
 star: 4
 ---
 

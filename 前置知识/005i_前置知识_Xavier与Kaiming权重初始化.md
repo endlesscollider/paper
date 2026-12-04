@@ -1,8 +1,9 @@
 ---
 title: "Xavier/Glorot 与 Kaiming/He 权重初始化"
 order: 95
+topicOrder: 1
 tags: [深度学习基础, 权重初始化, Xavier, Kaiming, 方差传播, 前置知识]
-category: 前置知识
+category: 深度学习·优化器与初始化
 star: 5
 ---
 

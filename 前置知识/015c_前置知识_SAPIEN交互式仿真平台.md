@@ -1,8 +1,9 @@
 ---
 title: SAPIEN：关节物体操作仿真的交互式物理引擎
 order: 126
+topicOrder: 1
 tags: [SAPIEN, 仿真平台, 关节物体, PartNet-Mobility, Real2Sim, ManiSkill]
-category: 前置知识
+category: 仿真平台与资产
 star: 3
 ---
 

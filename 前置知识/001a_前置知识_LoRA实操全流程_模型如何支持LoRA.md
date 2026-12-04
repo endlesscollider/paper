@@ -1,8 +1,9 @@
 ---
 title: LoRA 实操全流程：模型如何支持 LoRA
 order: 27
+topicOrder: 4
 tags: [LoRA, 参数高效微调, 工程实践, 大模型]
-category: 前置知识
+category: 深度学习·微调与持续学习
 ---
 
 # 前置知识：LoRA 实操全流程——一个模型到底是怎么"装上"LoRA 并完成微调的？

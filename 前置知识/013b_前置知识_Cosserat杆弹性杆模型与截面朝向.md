@@ -1,8 +1,9 @@
 ---
 title: Cosserat 杆：带截面朝向的弹性杆模型
 order: 118
+topicOrder: 12
 tags: [物理仿真, Cosserat 杆, 弹性杆, director frame, 应变能, 断裂仿真]
-category: 前置知识
+category: 物理仿真·柔体与连续力学
 star: 4
 ---
 

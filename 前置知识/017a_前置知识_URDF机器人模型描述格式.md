@@ -1,8 +1,9 @@
 ---
 title: "URDF：机器人模型的通用描述格式"
 order: 132
+topicOrder: 4
 tags: [URDF, 机器人模型, 运动学, 关节, 连杆, 仿真]
-category: 机器人基础
+category: 仿真平台与资产
 star: 4
 ---
 

@@ -1,8 +1,9 @@
 ---
 title: "FSDP：全分片数据并行"
 order: 35
+topicOrder: 2
 tags: [分布式训练, FSDP, 显存优化, 数据并行]
-category: 前置知识
+category: 深度学习·分布式与效率
 ---
 
 # FSDP：全分片数据并行

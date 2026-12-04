@@ -10,6 +10,8 @@ order: 2
 
 > **前情提要**：上一章建立了 XR-1 的全局认知——10 万小时 UMI 预训练 + 两阶段范式。本章将用完整数据流展示模型的内部结构。
 
+上一章说了"VLM 理解、DiT 生成、Choice Head 选择"，但三个模块到底怎么连、一个 batch 从输入到 loss 中间各张量变成什么形状，还没有交代。本章把这根链条完整走一遍：每一步的输入输出形状都标出来，读完你能对着代码里任何一个张量说出它属于哪个阶段、从哪来、到哪去。
+
 **知识链接**：
 - 前置知识：[KV-Cache 与自回归解码](/前置知识/002m_前置知识_KV_Cache与自回归解码)、[Cross-Attention 与交替注意力机制](/前置知识/001e_前置知识_Cross_Attention与交替注意力机制)
 - 前代对照：[XR-0 三段式架构总览](/系列/xr0_deep_dive/02_三段式架构总览_VLM_DiT_RectifiedFlow)
@@ -132,6 +134,29 @@ def forward(self, hidden_states, past_key_values, attn_mask, position_embeds, ti
 - 比"只用 VLM 最后一层输出做条件化"的信息更丰富
 - 推理时 VLM 只需前向一次，后续 DiT 的 5 步 Flow 采样复用同一份 KV-Cache
 
+层级对齐关系如下图——VLM 的每一层 KV 都只被 DiT 的同序号层读取，而 XR-0 是错位的（只取尾部 16 层）。
+
+```mermaid
+flowchart LR
+    subgraph V["VLM 36 层（自上而下 0→35）"]
+        direction TB
+        V0["Layer 0<br/>edges / textures"]
+        V20["Layer 20 …"]
+        V35["Layer 35<br/>task understanding"]
+    end
+    subgraph D["DiT 36 层"]
+        direction TB
+        D0["Layer 0"]
+        D20["Layer 20 …"]
+        D35["Layer 35"]
+    end
+    V0 -->|"KV-Cache 0"| D0
+    V20 -->|"KV-Cache 20"| D20
+    V35 -->|"KV-Cache 35"| D35
+```
+
+> **看图**：斜线表示"第 i 层对第 i 层"。因为两者层数相同，`start_idx = 36 - 36 = 0`，没有浪费；如果像 XR-0 那样 DiT 只有 16 层，VLM 前 20 层的 KV 就不会被用到。
+
 ## 5. DiT 内部的注意力结构
 
 DiT 每一层的 Attention 做的事情：
@@ -167,6 +192,33 @@ def _repeat(self, x, dim=0):
 ```
 
 这样 batch_size=2 的 VLM 前向就能产生 batch_size=8 的 DiT 训练，极大提高 GPU 利用率。
+
+重复发生在整条链路的每个张量上，下图把哪些张量被复制、复制前后形状标出来：
+
+```mermaid
+flowchart TB
+    subgraph ONCE["只算一次（大开销）"]
+        VLM["VLM forward<br/>batch=2"]
+        KV["KV-Cache<br/>每层 [2, 8, S, 160]"]
+        VLM --> KV
+    end
+    subgraph REP["repeat_interleave(4) 之后（小开销）"]
+        RKV["KV-Cache<br/>每层 [8, 8, S, 160]"]
+        RST["state<br/>[2,1,60] → [8,1,60]"]
+        RACT["action<br/>[2,30,60] → [8,30,60]"]
+        RNOI["噪声 / t<br/>各采 8 份"]
+        DIT["DiT forward<br/>batch=8"]
+        LOSS["Loss 按 8 份平均"]
+    end
+    KV -->|"repeat_interleave dim=0"| RKV
+    RST --> DIT
+    RACT --> DIT
+    RNOI --> DIT
+    RKV --> DIT
+    DIT --> LOSS
+```
+
+> **看图**：上半部分贵且只跑一次，下半部分便宜但重复 4 次。`_repeat` 只作用在 DiT 分支的张量上，所以同一份 VLM 理解可以被 4 组不同的噪声/时间步复用。
 
 ## 7. 推理时的数据流（简化版）
 

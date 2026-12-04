@@ -8,6 +8,8 @@ order: 8
 
 # 策略架构总览：冻结 Backbone + Perceiver 压缩 + Flow Matching 动作头
 
+> **一句话**：这一章讲 RynnWorld-4D-Policy 怎么把已经练好的三分支视频世界模型整个冻住，只做一次单步前向抠出中间层特征，经 Perceiver 压成固定长度 token，再接一个 Flow Matching 动作头输出双臂双灵巧手动作。它相对原版 VPP 换了 backbone、换了训练目标、加了本体感知、换了真机数据，但"冻结骨干、只训轻量策略头"这个范式没变。
+
 > **前情提要**：第 1-7 章讲完了 RynnWorld-4D 这个世界模型本身的完整闭环——三分支架构怎么从单分支 Wan2.2 改造而来（第 2 章）、三阶段训练怎么让三个分支学会互相看对方（第 3-5 章）、推理时怎么联合去噪生成三路视频（第 6 章）、训练数据怎么从原始视频处理成三路 latent（第 7 章）。这一整条链路的产出是**生成一段 RGB + 深度 + 光流视频**。
 >
 > **本章是整个系列的转折点**：接下来七章不再关心"怎么生成视频"，而是关心"这个已经练成的视频生成模型，怎么被拿来直接控制机械臂"。这就是 `RynnWorld-4D-Policy` 要做的事，它改造自一个已有的项目 **VPP（Video Prediction Policy）**。本章先建立起 `VPP_Policy` 这个类的整体骨架认知，把三大组件"谁是谁、谁接谁"讲清楚，具体每个组件的内部实现留给第 9、10 章。
@@ -31,6 +33,19 @@ VPP 原本的做法是：拿一个预训练好的 **Stable Video Diffusion（SVD
 3. **策略头是新增的、专门训练的模块**——负责把视觉特征、语言目标、机器人自身状态，整合成动作序列
 
 RynnWorld-4D-Policy 做的事情，就是把 VPP 这套思路里的 backbone 换成 RynnWorld-4D 的三分支 Wan2.2，同时对策略头和训练细节做了一系列适配。接下来六节逐项拆解这些改动。
+
+三句话把这条链路的三个关键信息先钉死，后面的六项改动都是在服务这三点：
+
+```mermaid
+flowchart LR
+    W["预训练世界模型<br/>三分支 Wan2.2"] -->|"冻结，不做反向"| F["中间层激活<br/>3072×3=9216 维"]
+    F -->|"单步前向即可"| H["轻量策略头<br/>新增，可训练"]
+    H --> A["双臂+双手动作序列<br/>54 维"]
+    NOTE["三个不做：不训练 backbone、不跑满 50 步去噪、不重新训视觉编码器"]
+    W -.->|"冻结"| NOTE
+```
+
+> **看图**：上面是真正的数据流，下面的注释块列了这条路线刻意"不做"的三件事——backbone 不参与训练（冻结），不生成最终视频（单步前向拿中间层激活就够），策略头是全新加的模块。整条链路的核心就是"复用一份已经练好的理解，训练只发生在最后一小段"。
 
 ## 2. 六项改动逐项拆解
 
@@ -295,6 +310,27 @@ return predictive_feature, latent_goal
 `predictive_feature` 是一个字典，不是单一张量——`state_images` 装着 Perceiver 压缩后的视觉特征，`state_obs` 装着 2.3 节讲的 54 维 proprioception。这个字典会被原样传进 `FlowMatchingPolicy.loss`，第 10 章会看到 `DiffusionTransformer` 怎么从这个字典里分别取出 `state_images` 和 `state_obs`，各自过一层 embedding 之后拼进同一个 Transformer 编码器的输入序列。
 
 把这四步和 `training_step` 的第二行接起来，一次训练迭代的完整链路是：**图像 + 深度条件 → 冻结的 TVP_encoder 提取三分支拼接特征 → 形状重排 → Video_Former 压缩成固定长度 token → 拼上 proprio → 交给 FlowMatchingPolicy 算 Flow Matching loss**。`extract_predictive_feature` 在推理路径的 `eval_forward` 里也被几乎一模一样地调用了一遍（差异只是最后调用 `model.sample` 而不是 `model.loss`），说明训练和推理共用同一套特征提取逻辑,这也是"backbone 冻结、只训策略头"这个设计下自然会得到的结果——特征提取环节本身不区分训练和推理阶段。
+
+四步走下来，每一步的张量形状变化如下，右侧标出"在哪一步跨过分界线"（冻结→可训练）：
+
+```mermaid
+flowchart TB
+    subgraph FROZENZONE["冻结：TVP_encoder（torch.no_grad）"]
+        S1["① 语言目标编码<br/>lang_text_embedding 或现场 UMT5<br/>→ (B, goal_seq_len, 4096)"]
+        S2["② 视觉特征提取<br/>TVP_encoder(rgb, depth_cond)<br/>→ (B, F_tok, 9216, H_tok, W_tok)"]
+        S1 --> S2
+    end
+    subgraph TRAINZONE["可训练：Video_Former + FlowMatchingPolicy"]
+        S3["③ 两次 rearrange<br/>b f c h w → b f c (h w) → b f l c<br/>→ (B, F, L, 9216)"]
+        S4["Video_Former 压缩<br/>→ state_images (B, num_latents, 384)"]
+        S5["④ 拼 proprio + 打包字典<br/>predictive_feature = {state_images, state_obs}"]
+        S6["FlowMatchingPolicy.loss<br/>→ 标量 loss"]
+        S3 --> S4 --> S5 --> S6
+    end
+    S2 --> S3
+```
+
+> **看图**：上面一块跑在 `torch.no_grad()` 里，梯度不会回传；跨过中间那条虚线之后才是真正被训练的部分。形状链 `9216 → 384` 是最容易对不上的地方——`Video_Former` 的输入通道必须等于 9216，输出维度必须等于策略头的 `obs_dim=384`。
 
 ## 5. 整体架构图
 

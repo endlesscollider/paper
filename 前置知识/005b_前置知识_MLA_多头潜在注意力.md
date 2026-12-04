@@ -1,8 +1,9 @@
 ---
 title: "MLA：多头潜在注意力——联合压缩 KV 而不砍头数"
 order: 33.06
+topicOrder: 11
 tags: [Transformer, Attention, MLA, KV-Cache, RoPE, DeepSeek, 大模型, 推理优化]
-category: 前置知识
+category: 深度学习·Transformer与LLM
 ---
 
 # MLA：多头潜在注意力——联合压缩 KV 而不砍头数

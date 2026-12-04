@@ -305,6 +305,34 @@ if getattr(self.args, 'branch_dropout_prob', 0.0) > 0:
 
 第 3 章已经完整论证过 branch dropout 的动机——逼着 Joint Cross-Modal Attention 不能"偷懒"只靠自己分支的输入，必须真正学会利用跨模态信息。这里只需要定位清楚它在 `compute_loss` 里具体作用在哪个变量上：**它发生在首帧条件注入之后、送进模型之前，直接对 `noisy_latents_depth` 或 `noisy_latents_flow` 的第 1 帧到最后一帧（切片 `[:, :, 1:, :, :]`，跳过已经被首帧条件覆盖的第 0 帧）做一次整体替换，替换成一份全新采样的纯高斯噪声**，覆盖掉刚才第 4 节按 Flow Matching 插值公式算出来的、本该混合了真实数据和噪声的那个值。注意训练目标 `target_depth`/`target_flow` 完全不受这次替换影响，仍然是原本算出来的"数据指向噪声"方向——模型依然要预测出正确的目标，只是这次它能直接从自己分支输入里读到的有效信息几乎为零，唯一的信息来源变成了跨模态注意力从 RGB（和未被丢弃的另一分支）借来的内容。RGB 分支的 `noisy_latents` 永远不参与这个替换逻辑，`allowed_modes` 在读取配置时就先过滤掉了 `'video'`。
 
+branch dropout 只动"输入"、不动"目标"，也不碰首帧，这一点用一张对照图最能说清：
+
+```mermaid
+flowchart LR
+    subgraph 输入["喂给模型的 noisy_latents_depth"]
+        I0["第 0 帧<br/>首帧条件"]
+        I1["第 1 帧"]
+        I2["第 2 帧"]
+        I3["… 第 T-1 帧"]
+        I1 -.->|"命中时替换为<br/>纯高斯噪声"| J1["randn"]
+        I2 -.->|"替换"| J2["randn"]
+        I3 -.->|"替换"| J3["randn"]
+    end
+    subgraph 目标["target_depth（完全不动）"]
+        T1["noise - depth<br/>按原插值路径算出"]
+    end
+    subgraph 快捷入口["借力通道"]
+        V["RGB 分支（永不丢弃）"]
+        O["另一条未被丢的分支"]
+    end
+    V -->|"经 Joint Attention"| 恢复["模型仍要预测出正确速度"]
+    O -->|"经 Joint Attention"| 恢复
+    恢复 --> T1
+    首帧["第 0 帧始终等于 depth_latent"] --> 恢复
+```
+
+> **看图**：左边虚线是替换发生的范围——只覆盖 `[:, :, 1:, ...]`，第 0 帧那条实线不在其中；中间目标框没有任何替换箭头，说明监督信号不变。真正有意思的是右下：输入被致盲后，模型能用的信息只剩跨模态借来的 RGB 和另一分支，这逼着 Joint Attention 必须学到真东西，而不是摆设。
+
 ## 7. Classifier-Free Guidance 的训练侧实现
 
 ```python

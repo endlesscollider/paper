@@ -1,8 +1,9 @@
 ---
 title: "Zero-Init 门控与渐进式模块注入"
 order: 214
+topicOrder: 14
 tags: [深度学习基础, 训练技巧, ControlNet, 初始化, 前置知识]
-category: 前置知识
+category: 深度学习·Transformer与LLM
 star: 4
 ---
 

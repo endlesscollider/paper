@@ -1,8 +1,9 @@
 ---
 title: SAC (Soft Actor-Critic)
 order: 11
+topicOrder: 7
 tags: [强化学习]
-category: 前置知识
+category: 强化学习·经典算法
 ---
 
 # 前置知识：SAC (Soft Actor-Critic)——最大熵 Off-Policy RL

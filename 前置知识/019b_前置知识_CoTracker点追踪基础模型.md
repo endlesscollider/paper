@@ -1,8 +1,9 @@
 ---
 title: "CoTracker：在视频中追踪任意一组点的去向"
 order: 145
+topicOrder: 5
 tags: [点追踪, 光流, 视频理解, Transformer, 稠密对应, 运动估计]
-category: 前置知识
+category: 视觉与3D·视觉基础模型
 star: 4
 ---
 

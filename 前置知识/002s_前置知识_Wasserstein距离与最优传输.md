@@ -1,8 +1,9 @@
 ---
 title: "Wasserstein 距离与最优传输：把'搬运一堆沙子'的直觉变成数学"
 order: 64
+topicOrder: 11
 tags: [最优传输, Wasserstein距离, 概率论, 生成模型, 强化学习]
-category: 前置知识
+category: 数学基础·概率与统计
 ---
 
 # 前置知识：Wasserstein 距离与最优传输

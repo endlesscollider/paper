@@ -1,8 +1,9 @@
 ---
 title: "Behler-Parrinello 局部能量框架与近视性原理"
 order: 41
+topicOrder: 3
 tags: [机器学习力场, Behler-Parrinello, 近视性原理, 局部性, 分子动力学, 材料科学]
-category: 前置知识
+category: 物理仿真·学习型仿真
 ---
 
 # 前置知识：Behler-Parrinello 局部能量框架——为什么机器学习力场可以"线性扩展"

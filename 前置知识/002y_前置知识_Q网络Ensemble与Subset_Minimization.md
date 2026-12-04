@@ -1,8 +1,9 @@
 ---
 title: "Q 网络 Ensemble 与 Subset Minimization：用多个 Critic 对抗过估计"
 order: 72
+topicOrder: 8
 tags: [强化学习, Ensemble, Q学习, 过估计, REDQ, RLPD]
-category: 前置知识
+category: 强化学习·离线与策略提取
 ---
 
 # 前置知识：Q 网络 Ensemble 与 Subset Minimization

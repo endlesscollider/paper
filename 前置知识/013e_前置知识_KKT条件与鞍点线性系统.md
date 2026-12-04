@@ -1,8 +1,9 @@
 ---
 title: KKT 条件与鞍点线性系统
 order: 121
+topicOrder: 2
 tags: [数值优化, KKT, 鞍点系统, 约束优化, 流固耦合]
-category: 前置知识
+category: 物理仿真·数值求解
 star: 3
 ---
 

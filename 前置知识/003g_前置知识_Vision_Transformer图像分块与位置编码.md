@@ -1,8 +1,9 @@
 ---
 title: "Vision Transformer：图像怎么变成一串 Token"
 order: 92
+topicOrder: 4
 tags: [Transformer, ViT, 图像编码, 视觉语言模型, 前置知识]
-category: 前置知识
+category: 深度学习·Transformer与LLM
 star: 4
 ---
 

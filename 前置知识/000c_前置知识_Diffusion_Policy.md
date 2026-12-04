@@ -1,8 +1,9 @@
 ---
 title: Diffusion Policy
 order: 3
+topicOrder: 2
 tags: [扩散模型, 机器人, 模仿学习]
-category: 前置知识
+category: 强化学习·生成策略微调
 ---
 
 # 前置知识：Diffusion Policy（扩散策略）从原理到工程

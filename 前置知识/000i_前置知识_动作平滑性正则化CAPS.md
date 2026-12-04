@@ -1,8 +1,9 @@
 ---
 title: 动作平滑性正则化（CAPS / Grad-CAPS）
 order: 9
+topicOrder: 3
 tags: [强化学习, 策略优化, 动作平滑, 正则化]
-category: 前置知识
+category: 强化学习·生成策略微调
 ---
 
 # 前置知识：动作平滑性正则化（CAPS / Grad-CAPS）

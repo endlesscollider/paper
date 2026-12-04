@@ -1,8 +1,9 @@
 ---
 title: "GLU 门控线性单元与 SwiGLU、GeGLU：给线性层装一个可学习的开关"
 order: 101
+topicOrder: 12
 tags: [GLU, SwiGLU, GeGLU, 门控机制, 激活函数, FFN, Transformer, 深度学习基础]
-category: 前置知识
+category: 深度学习·Transformer与LLM
 star: 5
 ---
 

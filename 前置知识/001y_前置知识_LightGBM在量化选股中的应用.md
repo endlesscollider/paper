@@ -1,8 +1,9 @@
 ---
 title: LightGBM 在量化选股中的应用
 order: 25
+topicOrder: 2
 tags: [量化交易, 机器学习, 树模型]
-category: 前置知识
+category: 量化金融
 ---
 
 # 前置知识：LightGBM 在量化选股中的应用

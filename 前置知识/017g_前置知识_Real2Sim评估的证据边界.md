@@ -1,8 +1,9 @@
 ---
 title: "Real2Sim 评估的证据边界：验收、诊断与不能声称的结论"
 order: 138
+topicOrder: 8
 tags: [Real2Sim, 评估方法, 验收, 诊断, 复现性, 可追溯性, 证据]
-category: 前置知识
+category: 仿真平台与资产
 star: 4
 ---
 

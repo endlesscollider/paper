@@ -657,6 +657,47 @@ mjx-container.math-block-copyable.math-block-copied {
   box-shadow: 0 0 0 2px var(--vp-c-brand-soft);
 }
 
+/* 文章内嵌视频 */
+.vp-doc video {
+  display: block;
+  width: 100%;
+  max-width: min(100%, 560px);
+  margin: 1em auto 0.5em;
+  border-radius: 8px;
+  background: #000;
+}
+
+.vp-doc .video-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 1em 0 1.5em;
+}
+
+.vp-doc .video-row figure {
+  margin: 0;
+}
+
+.vp-doc .video-row video,
+.vp-doc .video-row img {
+  margin: 0;
+  max-width: 100%;
+}
+
+.vp-doc .video-row figcaption {
+  margin-top: 4px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--vp-c-text-2);
+}
+
+@media (max-width: 640px) {
+  .vp-doc .video-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .image-zoom-overlay {
   position: fixed;
   inset: 0;

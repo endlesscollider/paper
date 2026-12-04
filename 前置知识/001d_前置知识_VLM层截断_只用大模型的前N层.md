@@ -1,8 +1,9 @@
 ---
 title: "VLM 层截断：只用大模型的前 N 层"
 order: 30
+topicOrder: 16
 tags: [VLM, Transformer, 层截断, 特征提取, 机器人学习]
-category: 前置知识
+category: 深度学习·Transformer与LLM
 ---
 
 # VLM 层截断：只用大模型的前 N 层

@@ -10,6 +10,8 @@ order: 5
 
 > **前情提要**：上一章建立了 DiT 动作头的全局理解——输入构造、信号流方向、与 VLM 的 MoT 耦合关系。本章深入每个组件的代码实现：TimestepEmbedder 的正弦编码、AdaLN-Zero 的调制细节、Attention 内部的 QK-Norm + RoPE + KV 拼接机制、SwiGLU MLP、以及异步模式下的位置编码特殊处理。
 
+上一章给的是地图，本章给的是零件图：每个类的构造参数、`forward` 里张量形状怎么一步步变、以及几个看起来奇怪但都有原因的设计（为什么 `(1+scale)`、为什么位置从 VLM 最大值之后编号、为什么异步要 +10）。读完你能对着源码逐行说出每个张量的来源和目标形状。
+
 **知识链接**：
 - 前置知识：[DiT：Diffusion Transformer 架构](/前置知识/002x_前置知识_DiT_Diffusion_Transformer架构)、[AdaLayerNorm 条件化归一化](/前置知识/001f_前置知识_AdaLayerNorm条件化归一化)、[分组查询注意力 GQA](/前置知识/002l_前置知识_分组查询注意力GQA)、[RoPE 旋转位置编码](/前置知识/002k_前置知识_RoPE旋转位置编码)、[KV-Cache 与自回归解码](/前置知识/002m_前置知识_KV_Cache与自回归解码)
 - 上一章：[DiT 动作头（上）：整体架构与信号流](./04_DiT动作头_整体架构与信号流)
@@ -139,6 +141,27 @@ def forward(self, hidden_states, past_key_values, position_embeds, timestep, att
 
 `adaln_table[None]` 广播到 batch 维度后与 `timestep` 逐元素相加——每层的 `adaln_table` 提供**层特异性偏置**，让不同层即使收到相同的时间步信号，也能产生不同的调制效果。
 
+一层完整的前向是一条残差主线，两个子层各自"读主线、写主线"：
+
+```mermaid
+flowchart TB
+    H0["hidden_states [B,32,1024]"] --> N1["input_layernorm<br/>RMSNorm"]
+    N1 --> M1["modulate(shift_attn, scale_attn)"]
+    M1 --> AT["Attention<br/>+ VLM KV 拼接"]
+    AT --> G1["× gate_attn"]
+    G1 --> R1["+ residual"]
+    H0 -.残差直连.-> R1
+    R1 --> N2["post_layernorm<br/>RMSNorm"]
+    N2 --> M2["modulate(shift_mlp, scale_mlp)"]
+    M2 --> ML["SwiGLU MLP<br/>1024→4096→1024"]
+    ML --> G2["× gate_mlp"]
+    G2 --> R2["+ residual"]
+    R1 -.残差直连.-> R2
+    R2 --> OUT["输出 [B,32,1024]"]
+```
+
+> **看图**：两条指向右侧的虚线是残差捷径，它们让子层只学"增量"。gate 在残差汇合之前乘上，gate 接近 0 时这一层几乎等于恒等映射——这就是 AdaLN-Zero 意义上的"渐进式启用"。
+
 ### 2.3 Attention 子层（带调制）
 
 ```python
@@ -238,6 +261,18 @@ class Attention(nn.Module):
 ### 3.2 前向传播的 5 个步骤
 
 以下是 Attention forward 的完整逻辑，每一步都有明确的目的：
+
+```mermaid
+flowchart TB
+    IN["hidden_states<br/>[B, 32, 1024]"] --> S1["Step 1 QKV 投影<br/>qkv_proj → [B,32,3072]<br/>view → [B,32,3,8,128]<br/>unbind → Q/K/V 各 [B,32,8,128]"]
+    S1 --> S2["Step 2 QK-Norm<br/>q_norm/k_norm 对每头 128 维归一化<br/>transpose → [B,8,32,128]"]
+    S2 --> S3["Step 3 RoPE<br/>apply_rotary_pos_emb<br/>Q/K 注入位置（形状不变）"]
+    S3 --> S4["Step 4 拼接 VLM KV<br/>key = cat([cache_key, key])<br/>→ [B,8,S_vlm+32,128]"]
+    S4 --> S5["Step 5 Scaled Dot-Product<br/>Flash Attention + 掩码<br/>→ [B,8,32,128]"]
+    S5 --> OUT["o_proj<br/>→ [B, 32, 1024]"]
+```
+
+> **看图**：形状只在 Step 1（拆出 3 组）、Step 4（序列变长）和 Step 5 结束（合并 8 个头）三处发生变化，中间三步都只改数值不改形状。拼接放在 RoPE 之后，是因为 VLM 的 cache 早已带好位置信息。
 
 **Step 1：QKV 投影**
 

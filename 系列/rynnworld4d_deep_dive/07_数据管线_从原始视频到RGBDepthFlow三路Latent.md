@@ -39,6 +39,24 @@ flow_video_path = os.path.join(args.flow_root, sub_dir, "flow.mp4")
 
 这段代码要做的事情很直接：假设 RGB 视频存在 `/data/RDT-1B/task01/ep03.mp4`，`keyword="RDT-1B/"`，切出来并去掉扩展名后的相对路径就是 `task01/ep03`，depth/flow 视频分别在 `depth_root/task01/ep03/exports/mini_npz/depth.mp4` 和 `flow_root/task01/ep03/flow.mp4`——三份数据用同一套相对目录结构组织，只是挂在三个不同的根目录下。找不到对应的 depth/flow 文件时脚本直接跳过这条数据（`Skip: {name} not found`），不会用缺失数据凑数。
 
+三份视频各自挂在哪、相对路径怎么复用，是这条管线最先要对齐的结构：
+
+```mermaid
+flowchart LR
+    RGBP["RGB 录像<br/>/data/RDT-1B/task01/ep03.mp4"] --> SPLIT["按 keyword='RDT-1B/' 切分<br/>去掉扩展名"]
+    SPLIT --> REL["相对路径<br/>task01/ep03"]
+    REL --> R1["RGB 本体<br/>video_path 直接指向"]
+    REL --> R2["depth_root/task01/ep03/<br/>exports/mini_npz/depth.mp4"]
+    REL --> R3["flow_root/task01/ep03/<br/>flow.mp4"]
+    R1 --> ALIGN{"帧数与分辨率<br/>是否对齐?"}
+    R2 --> ALIGN
+    R3 --> ALIGN
+    ALIGN -->|"缺任一路文件"| SKIP["跳过这条数据<br/>Skip: name not found"]
+    ALIGN -->|"三路对齐"| CHUNK["进入 caption 时间区间切块"]
+```
+
+> **看图**：中间那条"相对路径"是三路共用的唯一一段，左边 `keyword` 只负责把它从绝对路径里切出来；三条箭头指向三个根目录下的同名子路径。右下角两个出口说明对齐只是"进入下一步"的门槛，缺文件直接丢弃，不补不凑。
+
 三路视频对齐这件事不是自动保证的，而是数据准备阶段的硬约束：深度估计模型和光流估计模型都是逐帧/逐帧对处理原始 RGB 视频跑出来的，只要输入帧数和分辨率一致，输出天然就是对齐的。第 6 节会讲到,即便有这层约束,工程上仍然需要一层显式检查来兜底。
 
 ## 2. 光流的特殊之处：N 帧视频只有 N-1 个光流,首帧要补零
@@ -66,6 +84,25 @@ def make_zero_flow_latent(self, height, width):
 ```
 
 补在最前面的这一帧,语义上刚好对应这个 chunk 的第一帧——一个 chunk 的第一帧本身要被当成"干净的条件帧"直接放进 `noisy_latents[:, :, 0:1]`(第 5 章讲过这个替换),它不参与去噪,自然也不需要一个"从上一帧到这一帧"的真实位移;给它指定为零位移,和"这是参照系起点、没有运动可言"的直觉完全一致。这样处理之后,光流分支每个 chunk 也凑齐了和 RGB/depth 一样的帧数,三路视频在时间维度上重新对齐。
+
+一个 chunk 里三路帧数的对账关系可以画成这样，缺口正好是一帧：
+
+```mermaid
+flowchart LR
+    subgraph RGB["RGB / Depth（81 帧）"]
+        direction LR
+        R0["帧0"] --> R1["帧1"] --> R2["..."] --> R80["帧80"]
+    end
+    subgraph FLOW["Flow（原始只有 80 个位移场）"]
+        direction LR
+        Z["补的零光流帧<br/>全 255 白"] --> F01["帧0→1"] --> F12["帧1→2"] --> F79["帧78→79"]
+    end
+    R0 -.->|"RGB/深度共 81 帧"| Z
+    Z ==>|"拼在最前面<br/>对齐到帧0"| PAD["81 帧<br/>三路时间维一致"]
+    F79 ==> PAD
+```
+
+> **看图**：RGB/深度是逐帧的量，81 帧就有 81 张；光流是"两帧之间"的量，81 帧只能算出 80 个位移场，这就是缺口。左边补的零光流白帧不是编出来的数据，它对应"第 0 帧作为参照系起点、没有上一帧可算位移"这个物理事实；补上之后三路都凑到 81 帧。
 
 ## 3. Caption 时间切片:一条长视频怎么被切成多个训练样本
 
@@ -168,6 +205,20 @@ for chunk_idx in range(num_chunks):
 | 3 | 243, 324 | 是(324>300) | `c_end=300`,`c_start=max(0,300-81)=219` | 219–299 |
 
 第 4 个 chunk(`chunk_idx=3`)覆盖 219–299,和第 3 个 chunk(162–242)在 219–242 这 24 帧上重叠——这是"保证每个训练样本帧数固定不变"这个约束下,处理不足一个完整窗口的余数唯一自然的办法:宁可数据重叠,不要产出一个帧数不够、还要额外写 padding 逻辑的短样本。
+
+四个 chunk 在时间轴上的排布，以及最后一段为什么会回退重叠，用一张时间线图看清楚：
+
+```mermaid
+flowchart LR
+    subgraph TL["一段 300 帧录像切成 4 个 chunk（max_num_frames=81）"]
+        direction LR
+        C0["chunk0<br/>帧 0–80"] --> C1["chunk1<br/>帧 81–161"] --> C2["chunk2<br/>帧 162–242"]
+        C2 --> C3["chunk3<br/>帧 219–299<br/>（回退 24 帧与前一块重叠）"]
+    end
+    T300["end_frame=300"] -.->|"chunk3 初算 243–324 越界"| C3
+```
+
+> **看图**：前三个 chunk 首尾相接、互不重叠；第四个 chunk 如果照常从第 243 帧往后取 81 帧会越界（243+81=324>300），所以把起点回拨到 219，代价是和第 3 个 chunk 在 219–242 重叠。回退的 24 帧（= 81 − 57 余数）正是"宁可重叠、也不要短样本"这个原则的代价。
 
 回到光流对齐:每个 chunk 确定 `c_start, c_end` 之后,前一节讲的 `flow_indices = range(c_start, c_end - 1)` 就是在这个具体的帧范围内取光流,再补一帧零光流对齐——这一步是在 chunk 切分完成之后才发生的,每个 chunk 独立处理。
 

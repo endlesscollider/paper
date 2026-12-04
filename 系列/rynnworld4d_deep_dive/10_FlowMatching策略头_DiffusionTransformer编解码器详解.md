@@ -8,6 +8,8 @@ order: 10
 
 # Flow Matching 策略头：DiffusionTransformer 编解码器详解
 
+> **一句话**：这一章讲第 9 章压缩出来的 224 个视觉 token，怎么和语言目标、本体状态一起，被一个轻量 Encoder-Decoder Transformer 变成双臂双灵巧手的 54 维动作。Encoder 只把视觉+语言+本体编码一次得到 context，Decoder 在 4 步 Euler 积分的每一步用 cross-attention 查询 context、用 FiLM 吸收时间步，训练走直线插值的 Flow Matching。
+
 > **前情提要**：第 9 章讲的是"看"——冻结的三分支 Wan2.2 backbone 跑一次前向，Hook 拿到中间层特征，`Video_Former`（Perceiver Resampler）把任意分辨率的视觉特征压缩成固定的 224 个 token。第 9 章结束时，我们手里有的是一份形状固定、语义压缩过的视觉表征：`state_images`，形状 `(B, 224, 384)`。
 >
 > 这一章讲的是"做"——这 224 个视觉 token，怎么和语言目标（goal）、机器人当前的关节角/夹爪状态（proprio）一起，被一个轻量级的 Encoder-Decoder Transformer 转换成双臂灵巧手的 54 维动作。这个 Transformer 叫 `DiffusionTransformer`，名字里带"Diffusion"是因为它最初是给 EDM 式扩散设计的，但 RynnWorld-4D-Policy 实际复用的是它的网络结构，训练和推理走的是 Flow Matching，由外面包一层 `FlowMatchingPolicy` 类来做。
@@ -65,6 +67,24 @@ flowchart LR
 
 这正是条件生成模型里的经典设计模式：**Encoder 负责"理解场景"，Decoder 负责"在场景里生成内容"**。原版 Diffusion Policy 用的是纯 Decoder（Transformer decoder 一次性接收观测和噪声动作），而 RynnWorld-4D-Policy 沿用的是 [Video Prediction Policy (VPP)](https://arxiv.org/abs/2412.14803) 一脉的 Encoder-Decoder 结构——这个设计在观测端 token 数很多（这里 224+32+1=257 个）而动作序列不长（10 步）的场景下更划算，因为把 257 个 token 的自注意力和 10 个动作 token 的处理彻底分离，Decoder 端的计算量不会随观测 token 数线性增长。
 
+把两条时间线并排看，"编码一次、采样四次"这个节奏才是 Encoder-Decoder 的全部意义：
+
+```mermaid
+sequenceDiagram
+    participant ENC as Encoder（条件）
+    participant CTX as context（257 tokens）
+    participant DEC as Decoder（生成）
+    ENC->>CTX: 视觉 224 + 语言 32 + 本体 1 → self-attn ×4
+    Note over ENC,CTX: 整个 4 步推理里只发生一次
+    loop Euler 4 步（每步都跑一次 Decoder）
+        DEC->>CTX: cross-attention 查询 K,V
+        DEC->>DEC: 吸收时间步 t（FiLM 调制）
+        DEC-->>DEC: 预测速度 v
+    end
+```
+
+> **看图**：上半段（Encoder → context）只算一次，所以 4 步 Euler 积分的循环里只剩下半段（Decoder）。如果换成 Decoder-only，这 257 个条件 token 的 self-attention 要在每个 Euler 步里重复一遍——这就是 Encoder-Decoder 拆开省下来的主要计算量。
+
 ## 二、Encoder 输入：三种条件怎么拼成一个序列
 
 ### 2.1 三种模态各自的 embedding
@@ -110,6 +130,21 @@ def concatenate_inputs(self, emb_t, goal_x, state_x, proprio_x, uncond=False):
 | 视觉特征 state_images | 224 | 384 | 第 32 ~ 255 位 |
 | 本体状态 proprio | 1 | 384 | 第 256 位 |
 | **总计** | **257** | 384 | — |
+
+三种模态各自投影到 384 维之后拼成一条 257 token 的序列，拼接顺序固定是 `[语言, 视觉, 本体]`：
+
+```mermaid
+flowchart LR
+    G["goal (B, 32, goal_dim)"] --> LG["lang_emb<br/>Linear → 384"] --> SG["(B, 32, 384)"]
+    V["state_images (B, 224, 384)"] --> LV["tok_emb<br/>Linear → 384"] --> SV["(B, 224, 384)"]
+    P["proprio (B, 1, proprio_dim)"] --> LP["proprio_emb<br/>2 层 MLP → 384"] --> SP["(B, 1, 384)"]
+    SG --> CAT["torch.cat dim=1<br/>→ (B, 257, 384)"]
+    SV --> CAT
+    SP --> CAT
+    CAT --> ENC["TransformerEncoder ×4<br/>(causal=False)"]
+```
+
+> **看图**：三条支路各自把一个不同维度的输入投影到统一的 384 维，这是能拼进同一条序列的前提（self-attention 要求每个 token 维度一致）；拼接顺序 `[语言, 视觉, 本体]` 决定了后面每个 token 的序列位置。`proprio` 用两层 MLP 而不是单层线性，是因为关节角本身低维无冗余，单层映射学不出有用的非线性组合。
 
 拼接之后的张量形状是 `(B, 257, 384)`，直接送进 `TransformerEncoder`（4 层标准 self-attention block，非因果，即 `causal=False`——因为这是编码"当前观测的完整上下文"，不存在"未来 token 不能看见过去 token"这种自回归约束，257 个 token 之间可以互相看见彼此，比如本体状态那 1 个 token 也能直接 attend 到全部 224 个视觉 token）。Encoder 跑完之后输出同样形状 `(B, 257, 384)` 的 `context`，这就是 Decoder 端 cross-attention 要查询的 K、V 来源。
 

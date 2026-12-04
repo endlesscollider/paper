@@ -1,8 +1,9 @@
 ---
 title: IoU 交并比（Intersection over Union）
 order: 107.3
+topicOrder: 7
 tags: [深度学习基础, 评估指标, IoU, 交并比, 图像分割, 目标检测, 前置知识]
-category: 深度学习基础
+category: 视觉与3D·视觉基础模型
 star: 4
 ---
 

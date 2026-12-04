@@ -1,8 +1,9 @@
 ---
 title: DEM：离散元法基础
 order: 120
+topicOrder: 6
 tags: [物理仿真, DEM, 离散元, 颗粒仿真, 断裂仿真]
-category: 前置知识
+category: 物理仿真·碰撞与接触
 star: 3
 ---
 

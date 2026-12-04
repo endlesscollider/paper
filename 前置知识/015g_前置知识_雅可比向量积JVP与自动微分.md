@@ -1,8 +1,9 @@
 ---
 title: 雅可比向量积 JVP——自动微分如何一次算出一整列方向导数
 order: 282
+topicOrder: 2
 tags: [自动微分, 雅可比, 前向模式, ODE, 数学基础]
-category: 前置知识
+category: 数学基础·线性代数与优化
 star: 4
 ---
 

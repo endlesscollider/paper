@@ -1,8 +1,9 @@
 ---
 title: "Vertex Block Descent（VBD）：Newton 引擎的软体求解核心"
 order: 232
+topicOrder: 10
 tags: [物理仿真, VBD, Vertex Block Descent, 软体仿真, 布料仿真, Newton引擎]
-category: 物理仿真
+category: 物理仿真·柔体与连续力学
 star: 4
 ---
 

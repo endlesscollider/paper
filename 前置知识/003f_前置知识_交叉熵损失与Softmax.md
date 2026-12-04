@@ -1,8 +1,9 @@
 ---
 title: 交叉熵损失与 Softmax
 order: 68
+topicOrder: 4
 tags: [深度学习, 损失函数, 分类, 自回归]
-category: 深度学习基础
+category: 深度学习·网络基础与损失
 ---
 
 # 交叉熵损失与 Softmax：从 logits 到概率到梯度

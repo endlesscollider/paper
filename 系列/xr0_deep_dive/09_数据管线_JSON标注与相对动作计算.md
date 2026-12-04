@@ -8,7 +8,11 @@ order: 9
 
 # 第九章：数据管线 —— JSON 标注、相对动作计算与归一化
 
+> **一句话**：这一章讲 XR0 的一份训练样本怎么从原始机器人轨迹里构造出来。episode JSON 里的绝对位姿被转成"相对当前帧"的位置增量（先做世界坐标到末端局部坐标的旋转）和轴角旋转增量，关节和夹爪直接相减，再按逐时间步逐维度归一化、用 action_mask 屏蔽 padding 和无效轨迹，最终拼成 `(30, 32)` 的训练标签。
+
 > 本章目标：理解 XR0 的训练数据长什么样、32 维动作空间每一维代表什么、旋转量怎么从旋转矩阵转换成轴角表示，以及归一化统计量怎么使用。
+
+读完本章你能读懂一份 episode JSON 里每个字段的形状和含义，也能说清它经过哪几步变成形状为 `(30, 32)` 的训练标签，以及为什么标签里的平移和旋转都是"相对当前帧"的增量。
 
 **前情提要**：前八章讲完了模型架构和训练算法。从本章开始转向数据侧——一份训练样本具体是怎么从原始机器人轨迹数据构造出来的。
 
@@ -53,6 +57,42 @@ order: 9
 
 `trajectory_type` 有三种取值：`"success"`（完整成功的轨迹）、`"ongoing"`（未完成的部分轨迹，仍可用于训练但需要正确处理边界）、`"invalid"`（失败轨迹，训练时该样本的动作会被完全掩码，不贡献 Loss）。
 
+下面这张图把 JSON 里各个字段和它对应的张量形状摆在一起——左边是文件里的名字，右边进模型时的形状。读的时候盯住 `proprios` 和 `actions` 两组：它们结构完全一样，只差一个是"现在测到的"、一个是"要去的目标"。
+
+```mermaid
+flowchart LR
+    subgraph JSON["episode JSON 字段"]
+        direction TB
+        J_IMG["instruction.general[].images<br/>3 个视角路径"]
+        J_CONV["instruction.general[].conversations<br/>含 3 个 image 占位符"]
+        J_POS["proprios.left_ee_pos<br/>[N, 3]"]
+        J_ROTM["proprios.left_ee_rotm<br/>[N, 9]"]
+        J_JOINT["proprios.left_arm_joint<br/>[N, 6]"]
+        J_GRIP["proprios.left_gripper_pos<br/>[N, 1]"]
+        J_ACT["actions.* 与 proprios 同构<br/>每帧的目标值"]
+    end
+
+    subgraph TENSOR["单个训练样本的张量"]
+        direction TB
+        T_IMG["3 张单帧图像<br/>(原分辨率)"]
+        T_MSG["对话消息<br/>{messages}"]
+        T_STATE["state<br/>(1, 32) 只含关节+夹爪"]
+        T_ACT["action<br/>(30, 32) 相对增量"]
+        T_MASK["action_mask<br/>(30, 32)"]
+    end
+
+    J_IMG -->|decord 抽第 frame 帧| T_IMG
+    J_CONV -->|按 image 占位符切分拼装| T_MSG
+    J_JOINT -->|当前帧绝对值| T_STATE
+    J_GRIP -->|当前帧绝对值| T_STATE
+    J_POS -->|R_cur^T 局部化 + 相减| T_ACT
+    J_ROTM -->|rotm2aa 轴角化| T_ACT
+    J_ACT -->|与 proprios 做差| T_ACT
+    T_ACT -->|前 steps 步置 1| T_MASK
+```
+
+> **看图**：关键在右边四块张量。`state` 是单帧绝对值，`action` 是 30 步的增量，两者虽然都叫"32 维"，但内容来源完全不同——下一节会讲这个布局。
+
 ## 二、32 维动作空间：为什么是这个布局
 
 ```python
@@ -72,11 +112,66 @@ ACTION_PARTS = (
 
 **为什么末端位姿和关节角都要**：末端位姿（位置+旋转）和关节角是描述机械臂状态的两种互补方式——末端位姿更贴近任务语义（"移动到某个位置、转到某个朝向"），关节角更贴近底层执行器的实际控制信号（每个电机转多少度）。同时提供两种表示，让下游控制器可以根据实际部署场景灵活选择使用哪一种（比如末端位姿更适合做视觉伺服式的闭环控制，关节角更适合直接的位置控制）。
 
+把 32 个位置排成一条，切片和语义的对应关系是这样：
+
+```mermaid
+flowchart LR
+    subgraph L["左臂 0-12"]
+        direction LR
+        L1["0-2<br/>ee_pos 增量 (3)"] --> L2["3-5<br/>ee_aa 旋转增量 (3)"]
+        L2 --> L3["6<br/>夹爪 (1)"]
+        L3 --> L4["7-12<br/>关节角增量 (6)"]
+    end
+    L4 --> L5["13<br/>保留 = 0"]
+    subgraph R["右臂 14-26"]
+        direction LR
+        R1["14-16<br/>ee_pos"] --> R2["17-19<br/>ee_aa"]
+        R2 --> R3["20<br/>夹爪"]
+        R3 --> R4["21-26<br/>关节"]
+    end
+    L5 --> R1
+    R4 --> R5["27-31<br/>保留 = 0"]
+```
+
+> **看图**：左右臂各占 13 个位置、中间隔一个保留位，末尾再留 5 个空位，总长凑满 32。这正是 `ACTION_PARTS` 里那些 `slice(...)` 的由来。
+
 **为什么有保留维度（第 13、27-31 维恒为 0）**：这是给未来可能扩展的自由度（比如更多的手指关节、额外的传感器读数）预留空间，同时把总维度对齐成一个统一的 32——固定动作维度让模型架构（`action_shape=(30,32)`）不需要因为具体机器人配置的细微差异而改变，是一种为了工程简洁性做的设计。
 
 ## 三、相对动作：为什么不直接预测绝对位姿
 
 ### 3.1 末端位置增量的计算
+
+这一段代码把一个"当前帧 + 未来若干帧"的配对，压成一条 3 步的动作增量，三条分支（位置、旋转、关节/夹爪）并行算完再拼起来：
+
+```mermaid
+flowchart TB
+    subgraph CUR["当前帧 frame"]
+        P_CUR["proprios.ee_pos<br/>[3] 世界坐标"]
+        R_CUR["proprios.ee_rotm<br/>[9] → reshape (3,3)"]
+    end
+    subgraph FUT["未来 steps 帧 actions"]
+        P_TGT["actions.ee_pos<br/>[steps, 3]"]
+        R_TGT["actions.ee_rotm<br/>[steps, 9] → (steps,3,3)"]
+    end
+
+    P_CUR --> DIFF["P_tgt - P_cur<br/>世界系位移 [steps,3]"]
+    P_TGT --> DIFF
+    DIFF --> LOCAL["乘 R_cur^T<br/>转到末端局部系"]
+    R_CUR --> LOCAL
+    LOCAL --> PAD1["_pad 到 30 步<br/>[30, 3]"]
+
+    R_CUR --> RELR["R_cur^T · R_tgt<br/>相对旋转矩阵 [steps,3,3]"]
+    R_TGT --> RELR
+    RELR --> AA["rotm2aa_batch<br/>→ 轴角 [steps,3]"]
+    AA --> PAD2["_pad → [30, 3]"]
+
+    PAD1 --> CAT["按 ACTION_PARTS 布局<br/>填进 32 维"]
+    PAD2 --> CAT
+    DELTA["关节/夹爪：target - current<br/>_pad → [30, 6] / [30, 1]"] --> CAT
+    CAT --> OUT["action<br/>(30, 32)"]
+```
+
+> **看图**：位置和旋转两条分支都先把目标值搬到"当前末端自己的坐标系"下再表示，关节和夹爪则简单相减。三条分支最后的形状不一样（3、3、6、1），靠 `ACTION_PARTS` 里的切片拼回同一个 32 维槽位。
 
 ```python
 def _arm_action(self, traj, arm, frame, steps):

@@ -1,8 +1,9 @@
 ---
 title: DDPG（确定性策略梯度）
 order: 16
+topicOrder: 5
 tags: [强化学习]
-category: 前置知识
+category: 强化学习·经典算法
 ---
 
 # 前置知识：DDPG——Deep Deterministic Policy Gradient

@@ -1,8 +1,9 @@
 ---
 title: "RANSAC：在充满噪声的匹配中找几何一致的子集"
 order: 122
+topicOrder: 5
 tags: [RANSAC, 鲁棒估计, 特征匹配, 外点, 几何验证, 前置知识]
-category: 前置知识
+category: 视觉与3D·相机与几何
 ---
 
 # RANSAC：在充满噪声的匹配中找几何一致的子集

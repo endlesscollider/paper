@@ -1,8 +1,9 @@
 ---
 title: "ALiBi：线性偏置位置注意力机制"
 order: 97
+topicOrder: 6
 tags: [位置编码, ALiBi, Transformer, Attention, 长度外推, 深度学习基础]
-category: 前置知识
+category: 深度学习·Transformer与LLM
 star: 5
 ---
 

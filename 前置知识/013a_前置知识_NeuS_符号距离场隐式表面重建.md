@@ -1,8 +1,9 @@
 ---
 title: 'NeuS：用符号距离场把"模糊密度"变成精确表面'
 order: 117
+topicOrder: 1
 tags: [3D重建, 隐式表示, SDF, 体渲染, Real2Sim, 神经网络]
-category: 前置知识
+category: 视觉与3D·重建与表征
 star: 4
 ---
 

@@ -96,9 +96,9 @@ const topArticlesAll = computed(() => {
 })
 const topArticles = computed(() => topArticlesAll.value.slice(0, visibleCounts.top))
 
-// 最新文章（按 lastUpdated 降序 = 最近修改的排最前）
+// 最新文章（按收录时间降序 = 新写的排最前；批量改格式、补配图不影响排序）
 const latestArticlesAll = computed(() => {
-  return [...articles].sort((a, b) => b.lastUpdated - a.lastUpdated)
+  return [...articles].sort((a, b) => b.createdAt - a.createdAt || b.birthAt - a.birthAt)
 })
 const latestArticles = computed(() => latestArticlesAll.value.slice(0, visibleCounts.latest))
 

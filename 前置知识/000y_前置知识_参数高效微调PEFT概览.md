@@ -1,8 +1,9 @@
 ---
 title: 参数高效微调(PEFT)概览
 order: 25
+topicOrder: 3
 tags: [参数高效微调, PEFT, 大模型, LoRA]
-category: 前置知识
+category: 深度学习·微调与持续学习
 ---
 
 # 前置知识：参数高效微调 (PEFT) 概览——大模型适配的核心范式

@@ -16,6 +16,8 @@ star: 3
 
 **标签**: `#VLA` `#强化学习` `#RLOO` `#无Critic` `#few-shot` `#LIBERO` `#MetaWorld`
 
+> **一句话**：RIPT-VLA 主张在预训练和监督微调之后再加一段"真上手试"的强化学习；因为 7B 模型配价值网络太贵、稀疏奖励下也估不准，它干脆不要价值网络，改成同一场景多试几次、组内互相比较来算好坏，再用"成绩全一样就重来"的筛法保证每批数据都有信号。
+
 **知识链接**：
 - [策略梯度与 PPO](/前置知识/000a_前置知识_策略梯度与PPO) — PPO clip 机制
 - [GRPO](/前置知识/000m_前置知识_GRPO_Group_Relative_Policy_Optimization) — GRPO 的组内比较思想
@@ -68,6 +70,12 @@ $$
 - GPT SFT ≈ VLA SFT
 - GPT RLHF ≈ **RIPT-VLA**
 
+论文用一张横向流程图把这三个阶段并列展示，并把"第三阶段让成绩明显上一个台阶"标在同一张图上：
+
+<img src="/007ript_1.webp" alt="RIPT-VLA 概览：在预训练与监督微调之后增加交互式强化学习后训练，并给出各基准上的成绩提升" class="img-full">
+
+> **图解**：从左往右三段——大规模数据预训练、任务数据监督微调（SFT）、最后是本文新增的强化学习交互后训练。图的下半部分列了换用这个第三阶段后各评测基准的分数变化，以及数据很少时提升更明显的现象。读的时候抓两点：新阶段插在原流程末尾、不改前两段的产物；提升在示教数据越少时越大，这是后文讲"样本效率"的伏笔。
+
 ### 1.3 为什么要无 Critic
 
 [VLA-RL](./006_VLA_RL_PPO直接训练自回归VLA) 用的是标准 PPO（有 Critic）。RIPT-VLA 选择了无 Critic 路线，原因：
@@ -84,6 +92,19 @@ $$
 ### 2.1 核心算法：Leave-One-Out Proximal Policy Optimization (LOOP)
 
 RIPT-VLA 的优化算法叫 LOOP，是 RLOO advantage estimation + PPO clip 的组合。
+
+整个算法是一个采一轮、比一轮、更新一轮的循环，三步串起来是这样：
+
+```mermaid
+flowchart LR
+    A["同一个初始场景<br/>(观测 + 指令)"] --> B["采样 K 条轨迹<br/>各自拿 0/1 成败"]
+    B --> C{"K 条成绩<br/>全一样？"}
+    C -->|"是"| D["丢掉这个场景<br/>重新采"]
+    D --> A
+    C -->|"否"| E["去掉自己算组内均分<br/>得到每条的优势"]
+    E --> F["PPO 限速更新策略"]
+    F --> A
+```
 
 **Step 1：Group Sampling**
 

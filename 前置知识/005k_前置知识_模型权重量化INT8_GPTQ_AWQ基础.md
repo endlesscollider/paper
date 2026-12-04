@@ -1,8 +1,9 @@
 ---
 title: "模型权重量化基础：INT8、PTQ/QAT、GPTQ 与 AWQ"
 order: 95
+topicOrder: 6
 tags: [模型压缩, 量化, INT8, INT4, PTQ, QAT, GPTQ, AWQ, 推理优化]
-category: 前置知识
+category: 深度学习·分布式与效率
 ---
 
 # 前置知识：模型权重量化基础——INT8、PTQ/QAT、GPTQ 与 AWQ

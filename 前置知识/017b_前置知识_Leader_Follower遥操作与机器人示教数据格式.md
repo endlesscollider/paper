@@ -1,8 +1,9 @@
 ---
 title: "Leader-Follower 遥操作与机器人示教数据格式"
 order: 133
+topicOrder: 4
 tags: [遥操作, ALOHA, Leader-Follower, 示教数据, LeRobot, 数据集, 模仿学习]
-category: 机器人基础
+category: 机器人学·VLA与数据
 star: 4
 ---
 

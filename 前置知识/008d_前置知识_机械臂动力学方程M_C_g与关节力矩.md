@@ -1,8 +1,9 @@
 ---
 title: "机械臂动力学方程：M、C、g 与关节力矩"
 order: 82.4
+topicOrder: 6
 tags: [机器人学, 机器人动力学, 质量矩阵, 科里奥利力, 重力补偿, 关节力矩]
-category: 机器人基础
+category: 机器人学·运动学与动力学
 star: 5
 ---
 

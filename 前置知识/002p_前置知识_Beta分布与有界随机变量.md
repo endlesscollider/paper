@@ -1,8 +1,9 @@
 ---
 title: "Beta 分布：专门描述 [0,1] 区间随机变量的分布"
 order: 55.5
+topicOrder: 8
 tags: [概率论, 机器学习基础, Beta分布, 贝叶斯统计]
-category: 前置知识
+category: 数学基础·概率与统计
 star: 4
 ---
 

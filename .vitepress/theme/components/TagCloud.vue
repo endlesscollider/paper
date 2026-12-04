@@ -140,7 +140,7 @@ const sortedArticles = computed(() => {
   if (sortMode.value === 'star') {
     list.sort((a, b) => b.star - a.star || a.order - b.order)
   } else if (sortMode.value === 'new') {
-    list.sort((a, b) => b.lastUpdated - a.lastUpdated)
+    list.sort((a, b) => b.createdAt - a.createdAt || b.birthAt - a.birthAt)
   } else {
     list.sort((a, b) => a.order - b.order)
   }

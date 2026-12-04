@@ -8,7 +8,11 @@ order: 11
 
 # 第十一章：训练配置 —— DeepSpeed ZeRO + AdamW + Cosine Warmup
 
+> **一句话**：这一章讲 XR0 训练怎么真正跑起来：Hydra 三层配置怎么合并、哪些参数要豁免权重衰减（bias/norm/rotary_emb/adaln 这类被拉向 0 会起反作用的参数）、DeepSpeed ZeRO 怎么把优化器状态切到多卡、FusedAdam 的 betas 为什么调成 (0.9, 0.95)，以及 2000 步热身加余弦衰减的学习率曲线具体怎么算。读完能对着训练日志判断学习率是否正常。
+
 > 本章目标：理解 XR0 训练时的分布式策略、优化器参数分组逻辑，以及学习率调度公式的具体计算方式。
+
+模型结构和数据管线都讲完后，还剩"训练怎么真正跑起来"这一环：配置怎么分层、哪些参数不让权重衰减动、多卡时显存放哪、学习率怎么随步数变化。读完你能对着一份训练日志判断学习率是否正常，也能读懂 `trainer/deepspeed.yaml` 里每个键的作用。
 
 **前情提要**：第 7-10 章讲完了模型的前向传播和数据管线。本章看"训练"这个动作本身是怎么被组织起来的——用什么优化器、什么学习率策略、怎么分布式扩展到多机多卡。
 
@@ -32,6 +36,29 @@ defaults:
 ```
 
 这种分层配置的好处是可以独立替换某一层而不影响其他层——比如换一个新任务只需要新增一个 `data` 配置文件（复制 `earphone.yaml` 改数据路径和归一化统计量），模型和训练器配置完全不用动。
+
+Hydra 会把这三层配置文件按 `defaults` 里的顺序合并成一份完整的 `cfg`，再交给 `BaseRunner`。合并关系如下图，左边是磁盘上的配置文件，右边是合并后 `cfg` 里的键路径：
+
+```mermaid
+flowchart LR
+    subgraph FILES["configs/ 目录"]
+        direction TB
+        C0["config.yaml<br/>defaults 列表"]
+        C1["data/earphone.yaml<br/>action_length=30, mean/std"]
+        C2["model/XR0.yaml<br/>VLM 路径, DiT 层数"]
+        C3["trainer/deepspeed.yaml<br/>strategy, optimizer, scheduler"]
+    end
+    C0 -->|"data: ..."| C1
+    C0 -->|"model: ..."| C2
+    C0 -->|"trainer: ..."| C3
+    C1 --> CFG["合并后的 cfg<br/>cfg.data / cfg.model / cfg.trainer"]
+    C2 --> CFG
+    C3 --> CFG
+    CFG --> RUN["BaseRunner.configure_model<br/>MIMODEL.build(cfg.model)"]
+    CFG --> OPT["configure_optimizers<br/>按 cfg.trainer.optimizer 分组"]
+```
+
+> **看图**：三个子配置之间互不引用，只在 `config.yaml` 的 `defaults` 里被拼到一起。命令行上的 `data=xxx` 就是在替换左边第一个文件，合并结果里只有 `cfg.data` 变了，另外两个分支原样不变。
 
 `BaseRunner`（继承自 `lightning.LightningModule`）封装了模型构建、优化器构建、训练/验证步骤：
 
@@ -74,6 +101,21 @@ optimizer_grouped_parameters = [
 - **AdaLN 调制参数**（`adaln`）：第四章讲过 `adaln_table` 的作用是产生 shift/scale/gate 这类调制信号，其数值范围的意义和普通权重矩阵不同，同样不适合被权重衰减无差别地压制
 
 这种"按参数名字符串匹配来分组"的做法（检查参数名里是否包含这些关键词）是一种简单直接、在大模型训练里很常见的工程实践,不需要对每个模块单独手动标注。
+
+分组过程就是一次遍历加字符串判断，每个参数只可能落进两组之一：
+
+```mermaid
+flowchart TB
+    ALL["model.named_parameters()<br/>全部可训练参数"] --> LOOP{"参数名转小写后<br/>含 no_decay 关键词?"}
+    LOOP -->|"含 bias/norm/ln<br/>rotary_emb/adaln"| G2["第 2 组<br/>weight_decay = 0.0"]
+    LOOP -->|不含| REQ{"requires_grad?"}
+    REQ -->|True| G1["第 1 组<br/>weight_decay = 0.1"]
+    REQ -->|False| SKIP["不进入优化器"]
+    G1 --> ADAM["FusedAdam<br/>两组共享同一份 lr/betas"]
+    G2 --> ADAM
+```
+
+> **看图**：判断顺序是先看名字、再看是否需要梯度。名字里的关键词一旦命中就归零衰减，这就是为什么 `adaln`、`norm` 这类参数不会和其他权重一起被往 0 拉。
 
 ## 三、DeepSpeed ZeRO：分布式训练策略
 
@@ -223,6 +265,25 @@ flowchart LR
     A["step 0<br/>lr=5e-7"] -->|"线性上升<br/>2000步"| B["step 2000<br/>lr=1e-4 (峰值)"]
     B -->|"余弦衰减<br/>28000步"| C["step 30000<br/>lr=5e-7"]
 ```
+
+> **看图**：整条曲线分左右两段，左段是直线、右段是余弦。峰值只出现一次，在 step 2000 那个拐点上。
+
+上图只标了三个端点，下面这张把两个数值例子的位置也标出来，可以对照着看"进度条走到哪"和"学习率落在哪"的关系：
+
+```mermaid
+flowchart TB
+    subgraph WARM["Warmup 段 0→2000 步"]
+        W0["step 0<br/>lr=5e-7"] -->|"线性"| W1["step 1000<br/>lr≈5.03e-5<br/>(约峰值一半)"]
+        W1 --> W2["step 2000<br/>lr=1e-4 峰值"]
+    end
+    subgraph DECAY["Cosine 衰减段 2000→30000 步"]
+        D0["step 2000<br/>progress=0"] -->|"余弦曲线下降"| D1["step 16000<br/>progress=0.5<br/>lr≈5.0e-5"]
+        D1 --> D2["step 30000<br/>progress=1<br/>lr=5e-7"]
+    end
+    W2 -.连续衔接.-> D0
+```
+
+> **看图**：两段在 step 2000 处数值相同，曲线连续。Warmup 段中点是峰值的一半，衰减段中点也是首尾的中点——两个"中点"恰好都落在 `5e-5` 附近，这是线性与余弦在中点对称的共同结果。
 
 整条学习率曲线呈现"快速线性爬升到峰值，再缓慢余弦下降回接近 0"的形状,这是大模型训练里非常标准的一种学习率调度策略（类似的模式在 GPT、LLaMA 等大模型的预训练配方里都能看到）。
 

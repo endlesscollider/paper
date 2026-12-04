@@ -1,8 +1,9 @@
 ---
 title: "张量并行与流水线并行：Megatron 核心思想"
 order: 36
+topicOrder: 3
 tags: [分布式训练, Megatron, 张量并行, 流水线并行, 模型并行]
-category: 前置知识
+category: 深度学习·分布式与效率
 ---
 
 # 张量并行与流水线并行：Megatron 核心思想

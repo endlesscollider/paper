@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import matter from 'gray-matter'
 import { refSectionsPlugin } from './refSectionsPlugin.mts'
+import * as searchTokenizer from './searchTokenizer.mts'
 
 // --- Sidebar 缓存（本地开发加速）---
 // 原理：每次启动只用 statSync 检查 mtime/size，生成 fingerprint。
@@ -186,6 +187,41 @@ function scanArticleSidebar(dir: string, base: string): Record<string, SidebarGr
 }
 
 /**
+ * 前置知识目录的分组显示顺序 = 学习路径顺序。
+ * 十个方向（数学→深度学习→生成→强化学习→机器人→物理→视觉→平台→量化），
+ * 每个方向内部再按学习阶段细分；阶段内文章按 frontmatter 的 topicOrder 排教学顺序。
+ * 未列出的分组按字母序排在最后。
+ * 新增阶段分类时在这里补一行，并同步 前置知识/index.md 的 group-order。
+ */
+const PREREQ_GROUP_ORDER = [
+  '学习路线',
+  '数学基础·概率与统计',
+  '数学基础·线性代数与优化',
+  '深度学习·网络基础与损失',
+  '深度学习·优化器与初始化',
+  '深度学习·Transformer与LLM',
+  '深度学习·分布式与效率',
+  '深度学习·微调与持续学习',
+  '生成模型·扩散与Flow基础',
+  '强化学习·经典算法',
+  '强化学习·离线与策略提取',
+  '强化学习·生成策略微调',
+  '机器人学·运动学与动力学',
+  '机器人学·VLA与数据',
+  '物理仿真·刚体与动力学',
+  '物理仿真·碰撞与接触',
+  '物理仿真·数值求解',
+  '物理仿真·柔体与连续力学',
+  '物理仿真·控制与辨识',
+  '物理仿真·学习型仿真',
+  '视觉与3D·相机与几何',
+  '视觉与3D·重建与表征',
+  '视觉与3D·视觉基础模型',
+  '仿真平台与资产',
+  '量化金融',
+]
+
+/**
  * 旧的 scanSidebar 保留给前置知识等仍需要完整目录的页面
  */
 function scanSidebar(dir: string, base: string): SidebarGroup[] {
@@ -202,9 +238,12 @@ function scanSidebar(dir: string, base: string): SidebarGroup[] {
       title: data.title || slug.replace(/^\d+[a-z]?_/, '').replace(/_/g, ' '),
       link: `${base}/${slug}`,
       order: data.order ?? 999,
+      // topicOrder：同一分类内的教学顺序（学习阶段内先读什么后读什么）。
+      // 没有该字段的目录（论文综述等）退回 order（写作批次顺序）。
+      topicOrder: data.topicOrder ?? null,
       category: data.category ?? '未分类',
     }
-  }).sort((a, b) => a.order - b.order || a.link.localeCompare(b.link))
+  })
 
   // 按 category 分组
   const groups = new Map<string, typeof articles>()
@@ -214,11 +253,31 @@ function scanSidebar(dir: string, base: string): SidebarGroup[] {
     groups.get(cat)!.push(article)
   }
 
-  return Array.from(groups.entries()).map(([category, items]) => ({
+  // 组内排序：有 topicOrder（教学顺序）优先，否则退回 order（写作批次顺序）
+  for (const list of groups.values()) {
+    list.sort(
+      (a, b) =>
+        (a.topicOrder ?? a.order) - (b.topicOrder ?? b.order) ||
+        a.order - b.order ||
+        a.link.localeCompare(b.link)
+    )
+  }
+
+  // 分组排序：PREREQ_GROUP_ORDER 里显式列出的按列出顺序（学习路径顺序），未列出的按字母序排在后面
+  const catRank = (cat: string) => {
+    const i = PREREQ_GROUP_ORDER.indexOf(cat)
+    return i === -1 ? Number.MAX_SAFE_INTEGER : i
+  }
+  const sortedCats = [...groups.keys()].sort(
+    (a, b) => catRank(a) - catRank(b) || a.localeCompare(b)
+  )
+
+  return sortedCats.map(category => ({
     text: category,
-    // 超过 20 项的分组默认收起，避免 sidebar 过长显示不全
-    collapsed: items.length > 20 ? true : false,
-    items: items.map(a => ({ text: a.title, link: a.link }))
+    // 方向·阶段分组多达 25 个，默认全部收起，只展开「学习路线」导航入口，
+    // 读者点开自己方向的那一组，避免 sidebar 长到显示不全
+    collapsed: category !== '学习路线',
+    items: groups.get(category)!.map(a => ({ text: a.title, link: a.link }))
   }))
 }
 
@@ -520,7 +579,50 @@ export default withMermaid(defineConfig({
     },
 
     search: {
-      provider: 'local'
+      provider: 'local',
+      options: {
+        // 搜索只覆盖「文章标题 + 标签」,不索引正文,也不索引各级小节标题。
+        // 尺寸实测(2026-11-18,952 篇文章):
+        //   全文索引 24MB / 全部小节标题 6MB / 只有文章标题+标签 0.37MB。
+        // 浏览器首次搜索要下载索引再建表,6MB 在慢网络下仍要卡几秒,
+        // 0.37MB 任何网络都秒开。代价:搜不到小节标题,只搜到文章级。
+        // 关掉详情视图:那个模式每次查询会把命中的整页 Vue 组件挂载一遍来截摘要,
+        // 本站单篇文章极大,一旦用户点过切换按钮(localStorage 记住)每次敲字都卡几秒。
+        disableDetailedView: true,
+        // 私有钩子(vitepress 1.6.x 支持,非公开 API,升级时需检查):
+        // _render 决定搜索插件从每页拿到的 HTML。这里只返回第一个 <h1>
+        // 加一个藏起来的标签段落,正文被整个丢掉,所以索引里不会有正文。
+        // 注意 vitepress 切分搜索节时会跳过内容为空的标题,所以必须留一段非空内容。
+        _render: (
+          md_src: string,
+          env: { frontmatter?: { search?: boolean; title?: string; tags?: string[] } },
+          md: { render: (s: string, e: unknown) => string }
+        ) => {
+          if (env.frontmatter?.search === false) return ''
+          const html = md.render(md_src, env)
+          // 真实渲染出的 h1 自带 header-anchor 锚点链接,vitepress 靠它切分标题
+          const h1 =
+            html.match(/<h1[^>]*>[\s\S]*?<\/h1>/)?.[0] ??
+            (env.frontmatter?.title
+              ? `<h1>${env.frontmatter.title}<a class="header-anchor" href="#"></a></h1>`
+              : '')
+          if (!h1) return ''
+          // 标签塞进正文槽(text 字段),标题和标签都能搜,且一页只有一条结果
+          const tags = env.frontmatter?.tags
+          const tail = Array.isArray(tags) && tags.length
+            ? `<p style="display:none">${tags.join(' ')}</p>`
+            : '<p style="display:none">.</p>'
+          return h1 + tail
+        },
+        miniSearch: {
+          options: {
+            // text 字段经上面的 _render 只剩标签,没有正文
+            fields: ['title', 'text'],
+            tokenize: searchTokenizer.tokenize,
+            processTerm: searchTokenizer.processTerm
+          }
+        }
+      }
     },
 
     docFooter: {

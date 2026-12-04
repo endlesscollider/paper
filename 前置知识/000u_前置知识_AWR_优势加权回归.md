@@ -1,8 +1,9 @@
 ---
 title: AWR：优势加权回归（Advantage Weighted Regression）
 order: 21
+topicOrder: 4
 tags: [强化学习, AWR, 离线RL, 加权模仿, 策略优化]
-category: 前置知识
+category: 强化学习·离线与策略提取
 ---
 
 # AWR：优势加权回归

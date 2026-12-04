@@ -1,8 +1,9 @@
 ---
 title: 三维真值获取：Real2Sim 评估的几何基准
 order: 124
+topicOrder: 7
 tags: [Real2Sim, 3D GT, 点云, SfM, 深度相机, LiDAR, 三维重建]
-category: 前置知识
+category: 仿真平台与资产
 star: 4
 ---
 

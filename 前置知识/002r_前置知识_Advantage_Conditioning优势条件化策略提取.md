@@ -1,8 +1,9 @@
 ---
 title: "Advantage Conditioning：优势条件化策略提取"
 order: 70
+topicOrder: 6
 tags: [强化学习, 优势条件化, 策略提取, CFG, 离线RL]
-category: 前置知识
+category: 强化学习·离线与策略提取
 ---
 
 # 前置知识：Advantage Conditioning（优势条件化策略提取）

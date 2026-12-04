@@ -1,8 +1,9 @@
 ---
 title: LLM 智能体的执行循环与记忆机制
 order: 94
+topicOrder: 1
 tags: [LLM Agent, 智能体, 记忆机制, Code as Policies, ReAct]
-category: 前置知识
+category: 机器人学·VLA与数据
 ---
 
 # 前置知识：LLM 智能体的执行循环与记忆机制

@@ -1,8 +1,9 @@
 ---
 title: "USD：场景描述、坐标轴与单位约定"
 order: 134
+topicOrder: 5
 tags: [USD, OpenUSD, 坐标系, UpAxis, 单位, Isaac Sim, 场景图]
-category: 前置知识
+category: 仿真平台与资产
 star: 4
 ---
 

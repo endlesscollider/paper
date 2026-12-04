@@ -12,6 +12,8 @@ order: 6
 
 > 如果你对"多卡训练时梯度怎么对齐"还没有直觉，建议先读 [数据并行与 AllReduce 基础](/前置知识/001h_前置知识_数据并行与AllReduce基础)、[FSDP：全分片数据并行](/前置知识/001i_前置知识_FSDP全分片数据并行)、[张量并行与流水线并行：Megatron 核心思想](/前置知识/001j_前置知识_张量并行与流水线并行_Megatron核心思想) 这三篇前置知识——本章会大量引用它们里面的概念（shard、All-Gather、Reduce-Scatter、no_sync 等），不重复讲原理，只讲 RLinf 怎么把这些原理落地成代码。
 
+上一章看到 Actor Worker 从 Channel 里收下轨迹，然后就"算好了梯度"。但轨迹是怎么变成一次参数更新的？这一章打开 Actor 内部，回答四个工程问题：它凭什么能在同一批卡上和 Rollout 轮流使用显存而不冲突；一个完整的 HuggingFace 模型是怎么被"切"成每张卡一份的；大 batch 拆成小批之后梯度在什么时候才真正汇总；模型大到连一层都塞不进一张卡时，框架换的是什么办法。读完能看懂 `fsdp_config` 里每个开关在改什么，也能判断自己的模型规模该选 FSDP 还是 Megatron。
+
 ## 一、为什么需要两套训练后端
 
 RLinf 的 Actor Worker 负责训练策略网络，但"训练"这件事在小模型和大模型上完全不是一个量级的工程问题：
@@ -109,6 +111,19 @@ def setup_model_and_optimizer(self) -> None:
 ```
 
 其中 `wrap_model` 是真正调用 PyTorch FSDP API 的地方，我们在下一节详细看它做了什么。
+
+从"裸模型"到"能训练"的四步有严格的先后依赖，画出来是这样：
+
+```mermaid
+flowchart TD
+    A["model_provider_func()<br/>HuggingFace AutoModel<br/>完整权重占满单卡显存"] -->|"可选"| B["gradient_checkpointing_enable()<br/>用计算换显存"]
+    B --> C["wrap_model()<br/>按 DeviceMesh 逐层 fully_shard<br/>每卡只留 1/N 参数"]
+    C -->|"必须是分片后的模型"| D["build_optimizer(model)<br/>Adam 动量也随参数分片"]
+    D --> E["build_lr_scheduler(optimizer)<br/>余弦/warmup 调度"]
+    C -.->|"顺序不能反"| D
+```
+
+> **看图**：注意第 3 步和第 4 步之间那条虚线——优化器必须建在"已经切好的参数"上，如果先建优化器再分片，优化器持有的还是原始的整份参数引用，分片就白做了。这就是为什么四步顺序固定。
 
 ## 三、wrap_model：把前置知识里的"切分"落到代码上
 
@@ -209,6 +224,30 @@ self.lr_scheduler.step()
 
 注意梯度裁剪（`clip_grad_norm_`）和参数更新都是在所有 micro-batch 处理完之后才做一次——这正好对应前置知识里"只在最后一步做一次 Reduce-Scatter"的设计,避免了每个 micro-batch 都触发一次全量通信。
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant L as 训练循环
+    participant M as FSDP 模型
+    participant G as 梯度缓冲
+
+    L->>M: optimizer.zero_grad()
+    loop micro-batch 1 ~ N-1（非最后一批）
+        L->>M: set_requires_gradient_sync(False)
+        L->>M: 前向 + loss
+        M->>G: backward 只往本地梯度累加
+        Note over G: 不做 All-Reduce / Reduce-Scatter
+    end
+    L->>M: set_requires_gradient_sync(True)（第 N 批）
+    L->>M: 前向 + loss
+    M->>G: backward 累加并触发跨卡归约
+    G->>G: clip_grad_norm_（全局范数）
+    L->>M: optimizer.step() + lr_scheduler.step()
+    Note over M: 一次真正更新，通信只发生一次
+```
+
+> **看图**：关键在 `set_requires_gradient_sync` 这个开关——前 N-1 批关掉，梯度只在本地攒；只有最后一批打开，才把攒好的梯度一次性跨卡汇总。如果每批都开，通信量就是 N 倍，纯属浪费。
+
 ## 六、Offload：训练用完就把显存还回去
 
 具身 RL 常见的部署方式是 Actor（训练）和 Rollout（推理）共享同一批 GPU（[第 03 章](./03_Scheduler调度系统#共享-gpu-场景)提到过这一点）。既然两个角色轮流用 GPU，闲下来的那个就应该把显存让出来——这是 Offload 机制存在的原因。
@@ -247,6 +286,20 @@ def offload_optimizer(self):
 ```
 
 可以看到一个规律：**任何时候，只要不是"正在被用"，就应该待在 CPU**。Actor 训练时 Rollout 的模型在 CPU，Rollout 推理时 Actor 的模型在 CPU，两者从不同时占用完整的 GPU 显存——这就是共享 GPU 部署能跑起来的关键。
+
+把上面三段文字整理成一张状态迁移图，显存占用曲线就一目了然：
+
+```mermaid
+stateDiagram-v2
+    [*] --> CPU闲置: 初始化后 offload 全部
+    CPU闲置 --> 训练中GPU: load_param_and_grad + load_optimizer
+    训练中GPU --> CPU闲置: offload_optimizer + offload_param_and_grad
+    CPU闲置 --> 同步中GPU: load_param_and_grad（只搬参数）
+    同步中GPU --> CPU闲置: send 完 → offload_param_and_grad
+    训练中GPU --> 训练中GPU: 若干个 training step
+```
+
+> **看图**：整个生命周期只有"CPU 闲置"和"短时占用 GPU"两种状态，优化器状态只在训练那条边上被搬进 GPU，同步权重那条边完全不碰它——这就是为什么两个 offload 接口要分开设计。
 
 ## 七、Checkpoint：分片存 vs 完整存
 

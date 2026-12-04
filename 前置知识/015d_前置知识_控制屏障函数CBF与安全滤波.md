@@ -1,8 +1,9 @@
 ---
 title: "控制屏障函数：给机器人控制器装一层安全滤波器"
 order: 127
+topicOrder: 6
 tags: [控制屏障函数, CBF, 安全滤波, QP, 机器人运动规划, SAFER-Splat]
-category: 前置知识
+category: 物理仿真·控制与辨识
 ---
 
 # 控制屏障函数：给机器人控制器装一层安全滤波器

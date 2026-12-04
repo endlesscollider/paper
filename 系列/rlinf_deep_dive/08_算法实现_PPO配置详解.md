@@ -12,6 +12,8 @@ order: 8
 
 > 如果对 PPO 的 clip 机制、GAE 优势估计还不熟悉，建议先读 [策略梯度与 PPO](/前置知识/000a_前置知识_策略梯度与PPO)——本章只讲 RLinf 怎么把这些概念落成配置和代码，不重复推导公式。
 
+上一章看到 Runner 把"算优势"和"训练"两件事先后交给 Actor。这一章进入这两步内部，回答：一条只有末端奖励的轨迹，怎么被拆成每一步的优势；优势算出来之后，为什么不能直接顺着它更新，而要把新旧策略的比值卡在一个范围里；Critic 自己为什么也要被限制；以及一批数据在显存里到底被拆成几份、每份什么时候才触发一次跨卡通信。读完能对照配置逐项说出"改这个值会让训练变得更稳还是更快、代价是什么"。
+
 ## 一、PPO 训练一步要算什么
 
 回顾 [第 07 章](./07_Runner训练循环) 的流程：Runner 采集完一批轨迹后，会依次调用 Actor 的 `compute_advantages_and_returns()` 和 `run_training()`。这两步分别对应 PPO 的两个核心计算：
@@ -38,6 +40,24 @@ algorithm:
   kl_beta: 0.0
   group_size: 1
 ```
+
+这一整块配置其实描述的是同一条计算流水线，参数各自挂在流水线的某一段上：
+
+```mermaid
+flowchart TD
+    T["Trajectory<br/>rewards/values/dones [T,B]"] -->|"gamma, gae_lambda"| G["GAE 反向递推<br/>advantages, returns"]
+    G -->|"normalize_advantages"| N["优势标准化<br/>均值0 方差1"]
+    N --> R["ratio = exp(new_logp - old_logp)"]
+    R -->|"clip_ratio_high/low"| C1["对称 clip 取保守项"]
+    C1 -->|"clip_ratio_c"| C2["Dual Clip 给上界"]
+    V["prev_values vs values"] -->|"value_clip"| V1["价值裁剪"]
+    V1 -->|"huber_delta"| V2["Huber loss"]
+    C2 --> L["loss = policy_loss + value_loss·系数"]
+    V2 --> L
+    M["micro_batch / global_batch"] -.->|"决定每轮多少样本"| R
+```
+
+> **看图**：从左上到右下就是一次参数更新要经过的全部环节，每个箭头旁边的名字是控制它那个环节的配置项。注意 `bootstrap_type` 作用在最左端（决定 done 处怎么取值），`value_clip`/`huber_delta` 是 Critic 那条独立的支路，最后两条支路汇进同一个 loss。
 
 接下来一节一节地讲。
 
@@ -241,6 +261,28 @@ rollout:
 ```
 
 效果类似流水线：当 Rollout 在给 stage 1 的环境算下一步动作时，stage 2 的环境正好可以利用这段时间执行上一步已经算好的动作，两部分工作交叠起来，谁都不用完全空等对方。`pipeline_stage_num=2` 通常已经能把大部分推理延迟藏起来；再往上增加 stage 数收益会递减，还会增加调度和内存管理的复杂度。
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as Rollout
+    participant S1 as stage 1 环境
+    participant S2 as stage 2 环境
+
+    Note over P,S2: pipeline_stage_num=1 时两者严格交替
+    P->>S1: 推理 step t
+    S1->>S1: 执行 step t（P 空等）
+    P->>S2: 推理 step t
+    S2->>S2: 执行 step t（P 空等）
+
+    Note over P,S2: pipeline_stage_num=2 时错开一个相位
+    P->>S1: 推理 step t
+    S2->>S2: 同时执行 step t-1
+    S1->>S1: 执行 step t
+    P->>S2: 同时推理 step t
+```
+
+> **看图**：上半段是没有 pipeline 时的"推理—执行—推理—执行"串行；下半段两个 stage 的"执行"和对方的"推理"叠在同一段时间里，推理延迟被藏掉了。stage 越多，可重叠的窗口越大，但调度和显存管理的负担也随之上升。
 
 ## 九、总结
 

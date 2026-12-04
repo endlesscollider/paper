@@ -1,8 +1,9 @@
 ---
 title: 条件变分自编码器 CVAE——给生成模型加上"条件"
 order: 281
+topicOrder: 2
 tags: [生成模型, 变分推断, CVAE, 行为克隆, 数学基础]
-category: 前置知识
+category: 生成模型·扩散与Flow基础
 star: 4
 ---
 

@@ -1,8 +1,9 @@
 ---
 title: "DSRL：在噪声空间对扩散/流策略做强化学习"
 order: 91
+topicOrder: 5
 tags: [强化学习, 扩散策略, Flow Matching, SAC, 噪声空间, 微调]
-category: 前置知识
+category: 强化学习·生成策略微调
 star: 4
 ---
 

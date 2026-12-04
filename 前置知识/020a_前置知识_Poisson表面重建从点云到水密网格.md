@@ -1,8 +1,9 @@
 ---
 title: "Poisson 表面重建：从带法向点云到水密三角网格"
 order: 146
+topicOrder: 4
 tags: [表面重建, 点云处理, 三角网格, Poisson方程, 隐式曲面, 八叉树]
-category: 前置知识
+category: 视觉与3D·重建与表征
 star: 4
 ---
 

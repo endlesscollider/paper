@@ -1,8 +1,9 @@
 ---
 title: "ReinFlow：Flow 策略的噪声注入 RL 微调"
 order: 47
+topicOrder: 7
 tags: [强化学习, Flow Matching, PPO, 噪声注入, 策略梯度]
-category: 前置知识
+category: 强化学习·生成策略微调
 star: 4
 ---
 

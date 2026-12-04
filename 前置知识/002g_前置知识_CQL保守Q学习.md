@@ -1,8 +1,9 @@
 ---
 title: "CQL 保守 Q 学习：为什么离线 RL 必须主动压低 Q 值"
 order: 60
+topicOrder: 2
 tags: [强化学习, 离线RL, CQL, Q学习, 过估计, 保守正则]
-category: 前置知识
+category: 强化学习·离线与策略提取
 star: 5
 ---
 

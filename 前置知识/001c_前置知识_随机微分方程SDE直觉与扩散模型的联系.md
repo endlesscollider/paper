@@ -1,8 +1,9 @@
 ---
 title: 随机微分方程 SDE——直觉与扩散模型的联系
 order: 29
+topicOrder: 4
 tags: [数学基础, 深度学习, 扩散模型]
-category: 前置知识
+category: 生成模型·扩散与Flow基础
 ---
 
 # 前置知识：随机微分方程 SDE——直觉与扩散模型的联系

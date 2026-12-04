@@ -10,6 +10,8 @@ order: 11
 
 > **前情提要**：上一章拆解了训练配置的工程细节。本章是系列的最后一章，聚焦模型训练完成后如何部署到真实机器人上。
 
+最后一章回答"权重怎么变成机器人的动作"：Server 和 Client 各自负责什么、一次请求在服务端经过哪七步、同步与异步两种执行节奏差在哪、以及真机部署最容易踩的几个坑。读完你能从零启动一个推理服务并写一个能连上的 Client。
+
 **知识链接**：
 - 前代对照：[XR-0 推理与部署](/系列/xr0_deep_dive/12_推理与部署_同步异步执行模式)
 - 相关系列：[OpenPI 推理部署](/系列/openpi_deep_dive/)
@@ -74,6 +76,19 @@ bash scripts/deploy.sh outputs/project_xiaomi-robotics-1/posttrain 1 1
 4. 在指定端口启动 TCP server 等待请求
 
 Server 运行在 tmux session 中（`tmux attach -t model_servers` 查看）。
+
+启动过程是一条"文件 → 内存 → 端口"的直线，四步都在 Server 进程里完成：
+
+```mermaid
+flowchart LR
+    CKPT["checkpoint 目录<br/>config.py + model_states.pt"] --> BUILD["构建 XR-1 模型<br/>加载权重到 GPU (eval)"]
+    BUILD --> NORM["读归一化参数<br/>mean/std/q01/q99"]
+    NORM --> LISTEN["在指定端口<br/>启动 TCP server 等待请求"]
+    ARGS["deploy.sh 参数<br/>路径 / 端口数 / GPU 数"] -.-> BUILD
+    ARGS -.-> LISTEN
+```
+
+> **看图**：归一化参数是单独从 config 里读的，不跟着权重走——所以换一份 `mean/std` 就能让同一个权重适配另一种机器人，这是部署时最容易被忽略的一处接口。
 
 ## 3. Client API
 
@@ -171,6 +186,19 @@ new_action = result.raw_action[6:]  # [24, 60]
 ## 5. 推理流程详解
 
 Server 收到请求后的内部执行：
+
+```mermaid
+flowchart TB
+    REQ["TCP 请求<br/>{images, instruction, state, [prefix]}"] --> P1["1. 图像预处理<br/>解码 → crop → resize → 归一化"]
+    P1 --> P2["2. 拼 VLM 输入<br/>tokenize + chat template<br/>+ STATE/ACTION/SCORE 特殊 token"]
+    P2 --> P3["3. 状态归一化<br/>(state-q01)/(q99-q01)"]
+    P3 --> P4["4. VLM 前向<br/>→ 36 层 KV-Cache"]
+    P4 --> P5["5. DiT 生成<br/>采噪声 + [prefix 替换] + 5 步 Euler"]
+    P5 --> P6["6. 去归一化<br/>action = norm*std + mean"]
+    P6 --> RESP["7. 返回 [30, 60] 动作块"]
+```
+
+> **看图**：第 2、3 步顺序不能换——特殊 token 的位置必须在 tokenize 之后才确定，而状态归一化只影响数值、不影响序列。第 5 步方括号里的"prefix 替换"只在异步模式出现，同步模式直接全噪声起步。
 
 ```python
 # 1. 图像预处理

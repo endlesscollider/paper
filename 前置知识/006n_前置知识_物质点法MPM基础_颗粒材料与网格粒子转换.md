@@ -1,8 +1,9 @@
 ---
 title: "物质点法 MPM 基础：颗粒材料与网格-粒子转换"
 order: 233
+topicOrder: 11
 tags: [物理仿真, MPM, 物质点法, 颗粒材料, 沙子仿真, 软体仿真]
-category: 物理仿真
+category: 物理仿真·柔体与连续力学
 star: 4
 ---
 

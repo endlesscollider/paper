@@ -8,6 +8,8 @@ order: 6
 
 # 第六章：局部因果掩码 —— sink + state + action 的注意力结构设计
 
+> **一句话**：这一章讲 DiT 输入序列 `[sink, state, 30 个 action]` 之间的注意力掩码怎么构造、为什么这么设计。核心规则是：sink/state 互相可见但看不到动作（状态表示不该依赖去噪进度），动作能完全看到 sink/state（生成必须以当前状态为条件），动作之间只能看最近 `local_window=4` 步（局部因果，避免不必要长程依赖）；异步训练时再对前缀做随机遮盖提鲁棒性。
+
 > 本章目标：理解 DiT 输入序列 `[sink, state, action_0...action_29]` 之间的注意力掩码具体是怎么构造的，以及为什么动作 token 之间要限制成"局部窗口"而不是全局可见。
 
 **前情提要**：第 4 章讲了 DiT Attention 内部把 VLM 的 KV-Cache 和自己的 KV 拼接起来做联合 Attention，注意力矩阵里"谁能看到谁"由本章要讲的掩码控制。
@@ -64,6 +66,30 @@ flowchart TB
         AS["action 看 sink+state<br/>全部 1（完全可见）"] --- AA["action 看 action<br/>下三角 ∩ 局部窗口"]
     end
 ```
+
+四个象限合起来正好是完整掩码矩阵，用一张带颜色的"谁能看谁"图对应到每个 token 角色更直观：
+
+```mermaid
+flowchart LR
+    subgraph Q["Query 角色"]
+        QS["sink<br/>(第0位)"]
+        QT["state<br/>(第1位)"]
+        QA["action i<br/>(第2位起)"]
+    end
+    subgraph K["Key 角色（可被看到）"]
+        KS["sink+state<br/>列 0-1"]
+        KA["action 窗口<br/>列 i-4..i"]
+        KF["action 窗口外<br/>列 > i 或 < i-4"]
+    end
+    QS -->|"✅ 下三角"| KS
+    QS -->|"❌ 全 0"| KA
+    QT -->|"✅ 下三角"| KS
+    QA -->|"✅ 全 1"| KS
+    QA -->|"✅ 局部窗口 ∩ 因果"| KA
+    QA -->|"❌ 看不到未来/太远过去"| KF
+```
+
+> **看图**：左边三种 Query 角色，右边是它们各自能看到的 Key 区域。最关键是最后一行——action token 看 sink/state 完全放行，但看其他 action 只能落在"最近 4 步 + 自己"这个窗口里，未来的动作和太远的过去都被挡住。下面 2.2 节逐块解释每个选择背后的理由。
 
 ### 2.2 逐块解释：为什么这样设计
 

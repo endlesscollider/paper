@@ -8,6 +8,8 @@ order: 4
 
 # 第四章：DiT 动作头架构 —— AdaLN-Zero 调制与 GQA 跨注意力
 
+> **一句话**：这一章逐层拆开 XR0 的 DiT 动作头。16 层同构的 DecoderLayer，每层先用时间步 embedding 通过 AdaLN 调出 6 组 shift/scale/gate 调制归一化，再做一次把 VLM 的 KV 拼在自己 KV 前面的联合注意力（一次计算同时完成自注意和跨模块查询），最后走 SwiGLU MLP。读完能说清"同一套参数为什么能在不同扩散阶段表现不同"和"动作 token 怎么看到 VLM 的理解"。
+
 > 本章目标：逐层拆解 XR0 的 DiT（Diffusion Transformer）动作头，理解每一层内部 Attention、AdaLN 调制、SwiGLU MLP 是怎么组织起来的，以及"跨模块 Cross-Attention"具体怎么实现。
 
 **前情提要**：第 3 章讲完了 VLM 怎么产出 KV-Cache，本章看 DiT 怎么用这份缓存生成动作。
@@ -38,6 +40,21 @@ class DiT(nn.Module):
 
 XR0 实际配置是 `hidden_size=1024, layer_num=16, head_dim=128, kv_heads=8`（来自 `dit_hidden_size=1024, dit_num_layers=16`）。每一层结构完全相同，唯一变化的是每层用来做 Cross-Attention 的 VLM KV-Cache 索引不同（第 2 章讲过的层对齐规则）。
 
+16 层同构的堆叠，加上每层与 VLM 第 20-35 层的对应关系，是这张图最该记住的结构：
+
+```mermaid
+flowchart TB
+    IN["hidden_states [B,32,1024]"] --> L0["DiT 第 0 层"]
+    L0 -->|"查 VLM 第 20 层 KV"| L1["DiT 第 1 层"]
+    L1 -->|"查 VLM 第 21 层 KV"| DOTS["… 逐层递进 …"]
+    DOTS -->|"查 VLM 第 35 层 KV"| L15["DiT 第 15 层"]
+    L15 --> OUT["hidden_states [B,32,1024]"]
+
+    VLM["VLM 36 层 KV-Cache"] -.->|"start_idx = 36-16 = 20"| L0
+```
+
+> **看图**：16 个方框结构完全一样，唯一的差别是每层去查 VLM 的哪一层——DiT 第 0 层查 VLM 第 20 层，逐层递进到 DiT 第 15 层查 VLM 第 35 层。`start_idx = max(0, 36-16) = 20` 这一行决定了"取尾部 16 层"，让浅层 DiT 对齐较浅的语义、深层 DiT 对齐较深的语义。
+
 ## 二、单层 DecoderLayer：三个子模块 + AdaLN 调制
 
 ### 2.1 结构总览
@@ -67,6 +84,25 @@ shift_msa, scale_msa, gate_msa, shift_mlp, scale_mlp, gate_mlp = (self.adaln_tab
 ```
 
 **这一步在做什么**：`t_embeds` 是从时间步 $t$ 经过 `TimestepEmbedder` 和 `t_projector` 计算出的调制参数（形状 `[B, 6, hidden_size]`，具体计算见第三节），`adaln_table` 是这一层自己的一组可学习偏置（形状 `[6, hidden_size]`）。两者相加后按第二维切成 6 段，分别对应 Attention 子层的 shift/scale/gate 和 MLP 子层的 shift/scale/gate。
+
+6 组参数在层内各自作用在哪个位置，画出来最清楚：
+
+```mermaid
+flowchart LR
+    T["t_embeds [B,6,1024]"] --> ADD["+ adaln_table[6,1024]"]
+    ADD --> SPLIT["chunk 6 段"]
+    SPLIT --> SM["shift_msa / scale_msa"]
+    SPLIT --> GM["gate_msa"]
+    SPLIT --> SL["shift_mlp / scale_mlp"]
+    SPLIT --> GL["gate_mlp"]
+    SM --> ATT["Attention 前<br/>modulate: x*(1+scale)+shift"]
+    GM --> ATT2["Attention 输出后<br/>残差 + gate_msa * out"]
+    SL --> MLP["MLP 前<br/>modulate"]
+    GL --> MLP2["MLP 输出后<br/>残差 + gate_mlp * out"]
+```
+
+> **看图**：6 组参数分成两对"调输入、控输出"——`shift/scale` 作用在每个子层归一化之后（改变子层看到的输入分布），`gate` 作用在子层输出残差相加时（控制这个子层对主干贡献多少，等于 0 时整个子层被跳过）。这就是"同一套参数在不同扩散阶段表现不同"的具体机制：不同 $t$ 产生不同的 shift/scale/gate。
+
 
 **逐项拆解**：
 

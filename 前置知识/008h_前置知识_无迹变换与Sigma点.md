@@ -1,8 +1,9 @@
 ---
 title: "无迹变换与 Sigma 点：不用雅可比传播非线性不确定性"
 order: 107.1
+topicOrder: 12
 tags: [无迹变换, Unscented Transform, Sigma点, 非线性估计, 协方差, 3DGUT]
-category: 数学基础
+category: 数学基础·概率与统计
 star: 4
 ---
 

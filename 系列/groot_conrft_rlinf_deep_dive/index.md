@@ -138,7 +138,7 @@ series:
 配置         config/dexbench/humanoid/eval/open_laptop.yaml
 指令         "open the laptop"
 动作         62 维（双臂 + 双手）
-动作块       16 步，replan 周期也是 16（GR00T N1.7 原生 chunk）
+动作块       16 步，replan 周期也是 16（基座 checkpoint 按 16 步训练；GR00T N1.7 官方默认 action_horizon 是 40）
 episode      最长 350 个物理步
 奖励         terminal_success —— 仅成功 episode 的最后一步给 +1，其余全 0
 γ            0.99

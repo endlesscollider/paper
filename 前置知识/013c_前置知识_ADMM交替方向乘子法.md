@@ -1,8 +1,9 @@
 ---
 title: ADMM：交替方向乘子法
 order: 119
+topicOrder: 4
 tags: [数值优化, ADMM, 约束优化, 物理仿真, Projective Dynamics]
-category: 前置知识
+category: 物理仿真·数值求解
 star: 4
 ---
 

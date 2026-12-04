@@ -1,8 +1,9 @@
 ---
 title: "VGGT：一次前向就重建出相机、深度与点云的前馈式几何基础模型"
 order: 130
+topicOrder: 7
 tags: [VGGT, 三维重建, 多视图几何, 前馈重建, Transformer, pointmap, 基础模型]
-category: 前置知识
+category: 视觉与3D·重建与表征
 ---
 
 # VGGT：一次前向就重建出相机、深度与点云的前馈式几何基础模型

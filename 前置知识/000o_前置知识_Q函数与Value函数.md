@@ -1,8 +1,9 @@
 ---
 title: Q 函数与 Value 函数
 order: 15
+topicOrder: 1
 tags: [强化学习]
-category: 前置知识
+category: 强化学习·经典算法
 ---
 
 # 前置知识：Q 函数与 Value 函数——RL 中"好坏"的数学定义

@@ -1,8 +1,9 @@
 ---
 title: "状态空间模型 SSM 与选择性扫描：从控制论到 Mamba"
 order: 96
+topicOrder: 7
 tags: [SSM, 状态空间模型, Mamba, S4, 选择性扫描, 序列建模, RNN]
-category: 前置知识
+category: 深度学习·网络基础与损失
 ---
 
 # 前置知识：状态空间模型（SSM）与选择性扫描——从控制论到 Mamba

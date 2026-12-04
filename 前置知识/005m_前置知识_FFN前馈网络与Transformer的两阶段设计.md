@@ -1,8 +1,9 @@
 ---
 title: "FFN 前馈网络：Transformer 为什么需要一个'逐 token 加工站'"
 order: 30.5
+topicOrder: 2
 tags: [Transformer, FFN, MLP, ReLU, 深度学习基础, 前置知识]
-category: 前置知识
+category: 深度学习·网络基础与损失
 star: 5
 ---
 

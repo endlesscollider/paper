@@ -1,8 +1,9 @@
 ---
 title: 常微分方程 ODE——直觉与数值求解
 order: 28
+topicOrder: 5
 tags: [数学基础, 深度学习, 生成模型]
-category: 前置知识
+category: 数学基础·线性代数与优化
 ---
 
 # 前置知识：常微分方程 ODE——直觉与数值求解

@@ -1,8 +1,9 @@
 ---
 title: "6DoF 位姿估计与 ADD-S 评测指标"
 order: 129
+topicOrder: 9
 tags: [6DoF位姿, 位姿估计, ADD-S, 旋转对称, 3D重建, Real2Sim, 评测指标]
-category: 前置知识
+category: 视觉与3D·重建与表征
 ---
 
 # 6DoF 位姿估计与 ADD-S 评测指标

@@ -1,8 +1,9 @@
 ---
 title: "前置知识：主成分分析 PCA"
 order: 3
+topicOrder: 3
 tags: [降维, 线性代数, 机器学习基础]
-category: 前置知识
+category: 数学基础·线性代数与优化
 star: 4
 ---
 
