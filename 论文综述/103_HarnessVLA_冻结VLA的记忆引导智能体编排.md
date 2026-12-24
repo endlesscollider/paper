@@ -291,3 +291,5 @@ Harness VLA 给出的一个务实结论是：**在通往可靠机器人操作的
 - [VLA 模型的 RL 后训练综述](/论文综述/S06_VLA模型的RL后训练综述) ← 对比：直接改动 VLA 权重的路线
 - [BootRL：冻结 VLA 加轻量 RL Head](/论文综述/013_BootRL_冻结VLA加RL_Head) ← 对比：另一种不改 VLA 权重但需要训练小网络的方案
 - [Object-Centric Residual RL：零迁移 Sim-to-Real VLA 增强](/论文综述/023_ObjectCentric_ResidualRL_零迁移VLA) ← 对比：动作空间上的残差修正
+- [CaPtain：用物理裁判给小型开源 RUA 做后训练](./240_CaPtain_物理裁判后训练开源RUA) ← 同一张 LIBERO-PRO 榜上的另一条路：不用 VLA 原语，让 4B 小模型自己写代码调工具
+- [RUA 机器人使用智能体综述](./S37_RUA机器人使用智能体综述) ← 「LLM 写代码调工具」这条路线和本文「LLM 编排冻结 VLA」的完整对比

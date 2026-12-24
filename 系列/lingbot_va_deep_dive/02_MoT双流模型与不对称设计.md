@@ -20,7 +20,7 @@ order: 2
 
 ## 一、模型的整体结构
 
-LingBot-VA 的核心是一个 30 层的 Transformer，叫 `WanTransformer3DModel`。它和普通 Transformer 最大的区别：**内部同时跑两条数据流——一条处理视频，一条处理动作**。两条流共享注意力层（在这里交换信息），但各有独立的 FFN（前馈网络，Feed-Forward Network——两层线性变换夹一个激活函数，负责在每个 token 内部做特征变换）。这种架构叫 **Mixture-of-Transformers（MoT）**。
+LingBot-VA 的核心是一个 30 层的 Transformer，叫 `WanTransformer3DModel`。它和普通 Transformer 最大的区别：**内部同时跑两条数据流——一条处理视频，一条处理动作**。两条流共享注意力层（在这里交换信息），但各有独立的 FFN（前馈网络，Feed-Forward Network——两层线性变换夹一个激活函数，负责在每个 token 内部做特征变换）。这种架构叫 **Mixture-of-Transformers（MoT）**（通用原版架构原理详见 [MoT 原论文精读](/论文综述/250_MoT_按模态解耦参数的稀疏多模态Transformer)）。
 
 下面这张图是整个模型从输入到输出的完整路径——后面每一节都会在这张图上标出"我们现在讲到哪里了"：
 

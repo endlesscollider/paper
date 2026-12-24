@@ -275,5 +275,6 @@ MoE 的核心价值：在算力预算固定的前提下，用"稀疏激活"把�
 ## 延伸阅读
 
 - [FFN 前馈网络：Transformer 为什么需要一个"逐 token 加工站"](/前置知识/005m_前置知识_FFN前馈网络与Transformer的两阶段设计)
+- [Mixture-of-Transformers（MoT）精读](/论文综述/250_MoT_按模态解耦参数的稀疏多模态Transformer) — 按模态静态解耦的稀疏架构，与 MoE 的核心对比及组合范式
 - [DeepSeek-V2：多头潜在注意力（MLA）深度精读](/论文综述/104_DeepSeekV2_MLA多头潜在注意力) — 同一系列工作里的另一项核心设计
 - [LingBot-VLA 2.0：从基础到应用的实用 VLA](/论文综述/139_LingBotVLA2_从基础到应用的实用VLA) — 把 loss-free MoE 用作 VLA 动作专家的落地案例
